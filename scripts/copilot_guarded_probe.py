@@ -4,6 +4,8 @@ import argparse
 import copy
 import datetime
 import hashlib
+import http.client
+import errno
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -13,6 +15,7 @@ import re
 import secrets
 import shutil
 import signal
+import socket
 import ssl
 import stat
 import subprocess
@@ -92,22 +95,86 @@ def alarm_timeout(seconds):
     return Alarm()
 
 
+class TransportFailure(Rejected):
+    def __init__(self, code, diagnostic):
+        super().__init__(code)
+        self.diagnostic = diagnostic
+
+
+def safe_request_id(headers):
+    if headers is None:
+        return None
+    # Only recognized opaque ID formats, never arbitrary header text/URLs/tokens.
+    for name in ("x-request-id", "x-openrouter-request-id"):
+        value = headers.get(name)
+        if isinstance(value, str) and len(value) <= 100 and re.fullmatch(
+                r"(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|req_[0-9a-fA-F]{16,64}|gen-[0-9]{6,20}-[A-Za-z0-9]{6,64})", value):
+            return value
+    return None
+
+
+def transport_diagnostic(error, stage, phase, status=None, request_id=None):
+    allowed_types = {"HTTPError", "URLError", "SSLError", "SSLCertVerificationError", "gaierror",
+                     "TimeoutError", "ConnectionError", "ConnectionRefusedError", "ConnectionResetError",
+                     "BrokenPipeError", "OSError", "RemoteDisconnected", "IncompleteRead", "Rejected"}
+    chain = []
+    current = error
+    for _ in range(4):
+        if not isinstance(current, BaseException) or current in chain:
+            break
+        chain.append(current)
+        reason = getattr(current, "reason", None)
+        current = reason if isinstance(reason, BaseException) else current.__cause__
+    category = "transport_uncertain"
+    http_error = next((e for e in chain if isinstance(e, urllib.error.HTTPError)), None)
+    if http_error is not None:
+        status = http_error.code if type(http_error.code) is int and 100 <= http_error.code <= 599 else None
+        request_id = safe_request_id(http_error.headers)
+        category = "http_rejection"
+    elif any(isinstance(e, ssl.SSLCertVerificationError) for e in chain):
+        category = "tls_validation_failed"
+    elif any(isinstance(e, ssl.SSLError) for e in chain):
+        category = "tls_failed"
+    elif any(isinstance(e, socket.gaierror) for e in chain):
+        category = "dns_failed"
+    elif any(isinstance(e, ConnectionRefusedError) for e in chain):
+        category = "connection_refused"
+    elif any(isinstance(e, TimeoutError) for e in chain):
+        category = "timeout_uncertain"
+    elif any(isinstance(e, OSError) and e.errno in (errno.ENETUNREACH, errno.EHOSTUNREACH) for e in chain):
+        category = "network_unreachable"
+    elif any(isinstance(e, (ConnectionResetError, http.client.RemoteDisconnected, http.client.IncompleteRead)) for e in chain):
+        category = "connection_interrupted_uncertain"
+    elif isinstance(error, Rejected):
+        category = "guard_transport_refusal"
+    numbers = [e.errno for e in chain if isinstance(e, OSError) and type(e.errno) is int and abs(e.errno) < 100000]
+    return {"stage": stage, "phase": phase, "category": category,
+            "exceptionTypes": [type(e).__name__ if type(e).__name__ in allowed_types else "OtherTransportError" for e in chain],
+            "errno": numbers[0] if numbers else None, "httpStatus": status,
+            "requestId": request_id, "processingConfirmed": False, "retryAllowed": False}
+
+
 def fetch(request, limit, timeout=30, opener=None):
     # Exactly one open call. No retry, redirect, alternate endpoint or fallback.
     require(0 < timeout <= 30, "transport_timeout_limit")
+    stage = "public_catalog" if request.full_url == CATALOG else "inference" if request.full_url == ORIGIN else "synthetic_transport"
+    phase, status, request_id = "open_or_response_headers", None, None
     try:
         with alarm_timeout(timeout):
             with (opener or https_opener()).open(request, timeout=timeout) as response:
-                require(response.status == 200, "upstream_http_status")
+                status = response.status if type(response.status) is int and 100 <= response.status <= 599 else None
+                request_id = safe_request_id(response.headers)
+                require(status == 200, "upstream_http_status")
+                phase = "read_body"
                 raw = response.read(limit + 1)
                 require(len(raw) <= limit, "upstream_response_size")
                 return raw
-    except Rejected:
-        raise
     except BaseException as exc:
         if isinstance(exc, (KeyboardInterrupt, SystemExit)):
             raise
-        raise Rejected("upstream_transport_failed") from None
+        labels = {"redirect_refused", "transport_deadline", "upstream_http_status", "upstream_response_size", "operator_interrupted"}
+        code = str(exc) if isinstance(exc, Rejected) and str(exc) in labels else "upstream_transport_failed"
+        raise TransportFailure(code, transport_diagnostic(exc, stage, phase, status, request_id)) from None
 
 
 def validate_catalog(data):
@@ -207,6 +274,7 @@ class Policy:
 class Admission:
     """Immutable fail-closed marker. ANY existing entry, even truncated, blocks."""
     def __init__(self, directory):
+        self.claimed_here = False
         path = Path(directory)
         require(path.is_absolute() and path == path.resolve(), "state_directory_must_be_absolute_without_symlinks")
         try:
@@ -231,6 +299,7 @@ class Admission:
                 payload = payload[written:]
             os.fsync(descriptor)
             os.fsync(self.fd)
+            self.claimed_here = True
         except FileExistsError:
             raise Rejected("admission_already_exists_do_not_retry") from None
         except OSError:
@@ -238,6 +307,25 @@ class Admission:
         finally:
             if descriptor is not None:
                 os.close(descriptor)
+
+    def record_transport(self, diagnostic):
+        # Separate evidence for THIS new claim only; never changes the admission.
+        if not self.claimed_here:
+            return False
+        fd = None
+        try:
+            fd = os.open("copilot-openrouter-one-shot.transport.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=self.fd)
+            payload = encoded(diagnostic) + b"\n"
+            while payload:
+                written = os.write(fd, payload)
+                require(written > 0, "diagnostic_write_failed")
+                payload = payload[written:]
+            os.fsync(fd); os.fsync(self.fd)
+            return True
+        except (OSError, Rejected):
+            return False
+        finally:
+            if fd is not None: os.close(fd)
 
     def close(self):
         os.close(self.fd)
@@ -294,6 +382,9 @@ class Guard:
                 reply = self.transport(payload, credential, timeout)
                 self.received = True
                 return reply
+            except TransportFailure as error:
+                error.diagnostic["evidencePersisted"] = self.admission.record_transport(error.diagnostic)
+                raise
             except Rejected:
                 raise
             except Exception:
@@ -664,7 +755,9 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except Rejected as error:
-        print(json.dumps({"outcome": "blocked", "reason": str(error), "retry": "do_not_retry_if_admission_exists"}), flush=True)
+        report = {"outcome": "blocked", "reason": str(error), "retry": "do_not_retry_if_admission_exists"}
+        if isinstance(error, TransportFailure): report["transport"] = error.diagnostic
+        print(json.dumps(report), flush=True)
         raise SystemExit(2)
     except Exception:
         print(json.dumps({"outcome": "blocked", "reason": "redacted_local_failure", "retry": "do_not_retry_if_admission_exists"}), flush=True)

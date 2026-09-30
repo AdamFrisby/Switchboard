@@ -414,6 +414,114 @@ class TransportTests(unittest.TestCase):
             self.assertIsNone(request.get_header("Authorization"))
 
 
+class DiagnosticTests(unittest.TestCase):
+    def test_http_status_and_allowlisted_id_without_response_text(self):
+        body = io.BytesIO(b"PRIVATE_BODY_CANARY")
+        error = probe.urllib.error.HTTPError("https://bad.invalid/PRIVATE_URL", 401, "PRIVATE_REASON", {"x-request-id": "req_0123456789abcdef", "Authorization": "PRIVATE_HEADER"}, body)
+        value = probe.transport_diagnostic(error, "inference", "open_or_response_headers")
+        self.assertEqual(value["category"], "http_rejection")
+        self.assertEqual(value["httpStatus"], 401)
+        self.assertEqual(value["requestId"], "req_0123456789abcdef")
+        self.assertFalse(value["processingConfirmed"])
+        self.assertFalse(value["retryAllowed"])
+        self.assertEqual(body.tell(), 0)
+        self.assertNotIn("PRIVATE", json.dumps(value))
+        body.close()
+
+    def test_nested_tls_exception_is_typed_not_stringified(self):
+        error = probe.urllib.error.URLError(probe.ssl.SSLCertVerificationError(1, "PRIVATE_TLS_REASON"))
+        value = probe.transport_diagnostic(error, "public_catalog", "open_or_response_headers")
+        self.assertEqual(value["category"], "tls_validation_failed")
+        self.assertEqual(value["exceptionTypes"], ["URLError", "SSLCertVerificationError"])
+        self.assertEqual(value["errno"], 1)
+        self.assertNotIn("PRIVATE", json.dumps(value))
+
+    def test_connection_and_dns_codes_are_bounded(self):
+        cases = [(ConnectionRefusedError(111, "PRIVATE"), "connection_refused"),
+                 (probe.socket.gaierror(-2, "PRIVATE"), "dns_failed"),
+                 (OSError(probe.errno.ENETUNREACH, "PRIVATE"), "network_unreachable")]
+        for error, category in cases:
+            value = probe.transport_diagnostic(probe.urllib.error.URLError(error), "inference", "open_or_response_headers")
+            self.assertEqual(value["category"], category)
+            self.assertIsInstance(value["errno"], int)
+            self.assertNotIn("PRIVATE", json.dumps(value))
+
+    def test_untrusted_request_id_and_exception_class_are_not_copied(self):
+        for text in ("sk-or-PRIVATE", "https://host/PRIVATE", "req_PRIVATE", "x" * 101):
+            self.assertIsNone(probe.safe_request_id({"x-request-id": text}))
+        secret_named = type("PRIVATE_CANARY", (Exception,), {})
+        value = probe.transport_diagnostic(secret_named("PRIVATE_MESSAGE"), "inference", "read_body")
+        self.assertEqual(value["exceptionTypes"], ["OtherTransportError"])
+        self.assertNotIn("PRIVATE", json.dumps(value))
+
+    def test_read_failure_retains_phase_status_without_body(self):
+        response = Mock(status=200, headers={"x-request-id": "req_0123456789abcdef"})
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.read.side_effect = TimeoutError("PRIVATE_READ_REASON")
+        opener = Mock()
+        opener.open.return_value = response
+        with self.assertRaises(probe.TransportFailure) as caught:
+            probe.fetch(urllib.request.Request(probe.ORIGIN), 32, 1, opener)
+        value = caught.exception.diagnostic
+        self.assertEqual(value["phase"], "read_body")
+        self.assertEqual(value["httpStatus"], 200)
+        self.assertEqual(value["category"], "timeout_uncertain")
+        self.assertNotIn("PRIVATE", json.dumps(value))
+        opener.open.assert_called_once()
+
+    def test_new_diagnostic_record_never_changes_admission_or_enables_retry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            admission = probe.Admission(directory)
+            try:
+                body = probe.shape_request()
+                loader = Mock(return_value="synthetic-only")
+                value = probe.transport_diagnostic(ConnectionResetError(104, "PRIVATE"), "inference", "read_body", 200)
+                transport = Mock(side_effect=probe.TransportFailure("upstream_transport_failed", value))
+                guard = probe.Guard(probe.Policy(probe.discover_tool(body)), admission, loader, Mock(), transport)
+                guard.active = True
+                with self.assertRaises(probe.TransportFailure): guard.handle(probe.encoded(body))
+                marker = Path(directory, probe.LEDGER).read_bytes()
+                record = Path(directory, "copilot-openrouter-one-shot.transport.json")
+                evidence = record.read_bytes()
+                self.assertNotIn(b"PRIVATE", evidence)
+                self.assertNotIn(b"synthetic-only", evidence)
+                self.assertEqual(json.loads(evidence)["category"], "connection_interrupted_uncertain")
+                with self.assertRaises(probe.Rejected): guard.handle(probe.encoded(body))
+                self.assertEqual(Path(directory, probe.LEDGER).read_bytes(), marker)
+                self.assertEqual(record.read_bytes(), evidence)
+                self.assertTrue(value["evidencePersisted"])
+                self.assertEqual(loader.call_count, 1)
+                self.assertEqual(transport.call_count, 1)
+            finally: admission.close()
+
+    def test_reopened_admission_cannot_add_diagnostics_to_an_old_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            old = probe.Admission(directory)
+            old.claim(); old.close()
+            reopened = probe.Admission(directory)
+            try:
+                before = Path(directory, probe.LEDGER).read_bytes()
+                self.assertFalse(reopened.record_transport({"stage": "inference"}))
+                self.assertFalse(Path(directory, "copilot-openrouter-one-shot.transport.json").exists())
+                self.assertEqual(Path(directory, probe.LEDGER).read_bytes(), before)
+            finally: reopened.close()
+
+    def test_diagnostic_write_failure_does_not_mask_transport_or_allow_retry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            admission = probe.Admission(directory)
+            try:
+                body = probe.shape_request()
+                value = probe.transport_diagnostic(TimeoutError("PRIVATE"), "inference", "read_body")
+                guard = probe.Guard(probe.Policy(probe.discover_tool(body)), admission, Mock(return_value="synthetic-only"), Mock(), Mock(side_effect=probe.TransportFailure("upstream_transport_failed", value)))
+                guard.active = True
+                with patch.object(admission, "record_transport", return_value=False), self.assertRaises(probe.TransportFailure):
+                    guard.handle(probe.encoded(body))
+                self.assertFalse(value["evidencePersisted"])
+                with self.assertRaises(probe.Rejected): guard.handle(probe.encoded(body))
+            finally: admission.close()
+
+
 class CleanupTests(unittest.TestCase):
     def test_cleanup_continues_after_independent_failure(self):
         fixture = probe.Fixture(None, time.monotonic() + 5)
