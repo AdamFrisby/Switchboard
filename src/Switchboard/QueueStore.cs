@@ -199,7 +199,7 @@ public sealed partial class QueueStore
             UPDATE messages SET state=CASE WHEN attempts>=$max THEN 'dead' ELSE 'pending' END,lease_receipt=NULL,lease_until=NULL
               WHERE recipient=$id AND state='leased';
             """, ("$id", session), ("$max", _limits.MaxProcessingAttempts));
-        Audit(db, tx, "session.closed", session, "credential disabled; accepted outgoing messages retain original deadlines and routing checks");
+        Audit(db, tx, "session.closed", session, "credential disabled; outgoing remains subject to closure authority, original deadlines and routing checks");
     }
     public int Handover(string previous, string successor)
     {
@@ -219,7 +219,7 @@ public sealed partial class QueueStore
         var moved = Run(db, tx, "UPDATE messages SET recipient=$b,state=CASE WHEN attempts>=$max THEN 'dead' ELSE 'pending' END,lease_receipt=NULL,lease_until=NULL WHERE recipient=$a AND state IN ('pending','leased') AND expires_at>$now", ("$a", previous), ("$b", successor), ("$now", Now), ("$max", _limits.MaxProcessingAttempts));
         CloseCore(db, tx, previous, inboxOnlyRecovery: true);
         Run(db, tx, "UPDATE sessions SET successor_id=$b WHERE id=$a", ("$a", previous), ("$b", successor));
-        Audit(db, tx, "session.handover", previous, $"{successor}; moved={moved}; routes not inherited; accepted outgoing preserved"); tx.Commit(); return moved;
+        Audit(db, tx, "session.handover", previous, $"{successor}; moved={moved}; routes not inherited; outgoing remains subject to closure authority and original deadlines"); tx.Commit(); return moved;
     }
     private void Expire(SqliteConnection db, SqliteTransaction tx)
     {
