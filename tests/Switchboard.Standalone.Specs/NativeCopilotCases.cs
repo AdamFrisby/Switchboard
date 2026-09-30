@@ -1,0 +1,293 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Switchboard;
+using Switchboard.Standalone;
+
+/// <summary>Owned synthetic loopback broker and a fake executable; never reads real provider keys.</summary>
+internal static class NativeCopilotCases
+{
+    public static async Task RunAsync(Action<bool, string> check)
+    {
+        if (!OperatingSystem.IsLinux()) { Console.WriteLine("SKIP native Copilot inherited-FD cases: Linux only"); return; }
+        var root = Directory.CreateTempSubdirectory("switchboard-native-specs-").FullName;
+        var workspace = Path.Combine(root, "workspace"); Directory.CreateDirectory(workspace);
+        var database = Path.Combine(root, "synthetic.db");
+        var executable = Path.Combine(root, "fake-copilot");
+        await File.WriteAllTextAsync(executable, FakeCli);
+        File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        await using var app = SwitchboardApp.Build([], new()
+        {
+            ["Switchboard:Database"] = database, ["Switchboard:EventsEnabled"] = "false", ["Logging:LogLevel:Default"] = "Warning"
+        });
+        app.Urls.Add("http://127.0.0.1:0");
+        await app.StartAsync();
+        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        var endpoint = new Uri(address + "/mcp");
+        var queue = app.Services.GetRequiredService<QueueStore>();
+        var launch = new TrustedLaunch("synthetic-native-project", workspace);
+        Dictionary<string, string> Provider() => new()
+        {
+            ["COPILOT_PROVIDER_BASE_URL"] = "http://127.0.0.1:1/v1", ["COPILOT_PROVIDER_TYPE"] = "openai",
+            ["COPILOT_PROVIDER_WIRE_API"] = "completions", ["COPILOT_MODEL"] = "synthetic-native-only",
+            ["COPILOT_PROVIDER_MAX_PROMPT_TOKENS"] = "32768", ["COPILOT_PROVIDER_MAX_OUTPUT_TOKENS"] = "64"
+        };
+        (string Id, string Token) Register(string? project = null, string? directory = null, string? harness = null, long? expiry = null)
+        {
+            var id = Guid.NewGuid().ToString("D"); var token = "synthetic-native-" + Guid.NewGuid().ToString("N");
+            queue.RegisterSession(new(id, harness ?? NativeCopilotLauncher.Harness, project ?? launch.Project, directory ?? launch.Workspace,
+                QueueStore.HashToken(token), expiry ?? DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds()));
+            return (id, token);
+        }
+        NativeCopilotOptions Options((string Id, string Token) s, string mode = "normal", string? path = null, Uri? broker = null,
+            TrustedLaunch? binding = null, Dictionary<string, string>? provider = null, TimeSpan? duration = null) =>
+            new(path ?? executable, binding ?? launch, s.Id, s.Token, broker ?? endpoint,
+                JsonSerializer.Serialize(new { mode, marker = Path.Combine(root, s.Id + ".started") }), provider ?? Provider(),
+                TimeSpan.FromSeconds(3), duration ?? TimeSpan.FromSeconds(6));
+        bool Revoked(string id) => queue.ListSessions().Single(s => s.Id == id).Status == "revoked";
+        async Task Denied(Func<Task> action, string code, string label)
+        {
+            try { await action(); }
+            catch (BridgeException e) when (e.Code == code) { check(true, label); return; }
+            throw new Exception("Expected " + code + ": " + label);
+        }
+        Task AdoptDenied(NativeCopilotOptions options, string label) => Denied(() =>
+        { NativeCopilotLauncher.AdoptApprovedSession(queue, options); return Task.CompletedTask; }, "native_binding_mismatch", label);
+        try
+        {
+            var valid = Register();
+            await Denied(() => { _ = new NativeCopilotOptions(executable, launch, "not-a-uuid", valid.Token, endpoint, "synthetic", Provider()); return Task.CompletedTask; },
+                "invalid_native_options", "native mode requires canonical UUID instead of a resumable session name");
+            await Denied(() => { _ = new NativeCopilotOptions(executable, launch, valid.Id.ToUpperInvariant(), valid.Token, endpoint, "synthetic", Provider()); return Task.CompletedTask; },
+                "invalid_native_options", "native UUID spelling is canonical and exact");
+            await Denied(() => { _ = Options(valid, broker: new Uri("http://localhost:1234/mcp")); return Task.CompletedTask; },
+                "invalid_native_options", "native broker rejects DNS loopback aliases");
+            await Denied(() => { _ = Options(valid, broker: new Uri("https://example.invalid/mcp")); return Task.CompletedTask; },
+                "invalid_native_options", "native first mode rejects remote broker URLs");
+            await Denied(() => { _ = Options(valid, broker: new Uri(address + "/mcp/wrong")); return Task.CompletedTask; },
+                "invalid_native_options", "native cleanup cannot target an unrelated MCP-like path");
+            using (var probe = new BrokerToolClient(endpoint, valid.Token))
+            {
+                await probe.ListToolsAsync();
+                check(probe.InstanceId is { Length: 32 }, "authenticated MCP preflight exposes a public per-process instance correlation nonce");
+            }
+            var replaced = Register(); queue.Revoke(replaced.Id);
+            using (var wrongInstance = new BrokerToolClient(endpoint, replaced.Token, Guid.NewGuid().ToString("N")))
+                await Denied(() => wrongInstance.ListToolsAsync(), "broker_instance_changed", "a 401 from another broker instance cannot confirm prior-instance cleanup");
+            var hostileProvider = Provider(); hostileProvider["COPILOT_PROVIDER_API_KEY_COMMAND"] = "do-not-execute";
+            await Denied(() => { _ = Options(valid, provider: hostileProvider); return Task.CompletedTask; },
+                "invalid_native_options", "provider key command and arbitrary environment passthrough are rejected");
+            var inherited = Provider(); inherited["GITHUB_TOKEN"] = "synthetic-never-forward";
+            await Denied(() => { _ = Options(valid, provider: inherited); return Task.CompletedTask; },
+                "invalid_native_options", "inherited GitHub credentials cannot enter native provider options");
+            await Denied(() => { _ = Options(valid, duration: TimeSpan.FromDays(1)); return Task.CompletedTask; },
+                "invalid_native_options", "native runtime has a strict upper bound");
+            await Denied(() => { _ = new NativeCopilotOptions(executable, launch, valid.Id, valid.Token, endpoint, valid.Token, Provider()); return Task.CompletedTask; },
+                "invalid_native_options", "bearer cannot enter prompt argv");
+            var secretOptions = Options(valid, provider: new(Provider()) { ["COPILOT_PROVIDER_API_KEY"] = "synthetic-provider-secret-never-real" });
+            check(!secretOptions.ToString().Contains(valid.Token, StringComparison.Ordinal) &&
+                !JsonSerializer.Serialize(secretOptions).Contains(valid.Token, StringComparison.Ordinal) &&
+                !JsonSerializer.Serialize(secretOptions).Contains("synthetic-provider-secret-never-real", StringComparison.Ordinal),
+                "native options do not stringify or JSON-serialize broker or provider secrets");
+            var wrongToken = Register();
+            await AdoptDenied(new NativeCopilotOptions(executable, launch, valid.Id, wrongToken.Token, endpoint, "synthetic", Provider(), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2)),
+                "credential-to-UUID mismatch is rejected before ownership");
+            await AdoptDenied(Options(valid, binding: new TrustedLaunch("different-project", workspace)), "native project mismatch rejected before ownership");
+            await AdoptDenied(Options(valid, binding: new TrustedLaunch(launch.Project, root)), "native workspace mismatch rejected before ownership");
+            var wrongHarness = Register(harness: "synthetic-other");
+            await AdoptDenied(Options(wrongHarness), "native launcher cannot adopt another harness principal");
+            var longLived = Register(expiry: DateTimeOffset.UtcNow.AddDays(2).ToUnixTimeSeconds());
+            await AdoptDenied(Options(longLived), "native principal requires finite short registry expiry");
+            check(!Revoked(valid.Id) && !Revoked(wrongToken.Id) && !Revoked(wrongHarness.Id) && !Revoked(longLived.Id),
+                "failed binding validation never revokes an unrelated or unaccepted session");
+            queue.Revoke(valid.Id); queue.Revoke(wrongToken.Id); queue.Revoke(wrongHarness.Id); queue.Revoke(longLived.Id);
+
+            var normal = Register();
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(normal)))
+            {
+                var output = new StringWriter(); var errors = new StringWriter();
+                var result = await runner.RunAsync(output, errors);
+                check(result.ExitCode == 0 && result.RevocationConfirmed && Revoked(normal.Id), "normal fake native child exit revokes its exact owned principal");
+                check(output.ToString().Contains("FAKE_NATIVE_OK", StringComparison.Ordinal) && errors.ToString().Contains("FAKE_STDERR_OK", StringComparison.Ordinal),
+                    "native output is relayed and anonymous inherited MCP descriptor is readable by the child");
+                check(output.ToString().Contains("FIVE_TOOLS_ONLY", StringComparison.Ordinal), "fixed fresh native argv exposes exactly five Switchboard tools");
+                var state = output.ToString().Split('\n').Single(line => line.StartsWith("STATE:", StringComparison.Ordinal))[6..];
+                check(!Directory.Exists(state), "native isolated state is removed after the child exits");
+                await Denied(() => runner.RunAsync(TextWriter.Null, TextWriter.Null), "binding_closed", "a native principal cannot silently launch another session generation");
+            }
+            var echo = Register();
+            var echoProvider = Provider(); echoProvider["COPILOT_PROVIDER_API_KEY"] = "synthetic-provider-\"secret\\never-real";
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(echo, mode: "echo", provider: echoProvider)))
+            {
+                var output = new StringWriter(); var errors = new StringWriter();
+                await runner.RunAsync(output, errors);
+                check(!output.ToString().Contains(echo.Token, StringComparison.Ordinal) && !errors.ToString().Contains(echo.Token, StringComparison.Ordinal) &&
+                    !output.ToString().Contains(echoProvider["COPILOT_PROVIDER_API_KEY"], StringComparison.Ordinal) &&
+                    !errors.ToString().Contains(echoProvider["COPILOT_PROVIDER_API_KEY"], StringComparison.Ordinal) &&
+                    !errors.ToString().Contains("synthetic-provider-\\\"secret\\\\never-real", StringComparison.Ordinal) && output.ToString().Contains("[redacted]", StringComparison.Ordinal),
+                    "native redaction covers broker and provider secrets split across stdout and stderr writes");
+            }
+            var remoteMismatch = Register();
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(remoteMismatch)))
+            {
+                // Synthetic storage corruption after local adoption forces the real MCP preflight to
+                // prove it checks the remote profile rather than treating successful auth as sufficient.
+                using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = database }.ToString());
+                db.Open(); using var command = db.CreateCommand();
+                command.CommandText = "UPDATE sessions SET project='synthetic-wrong-project' WHERE id=$id";
+                command.Parameters.AddWithValue("$id", remoteMismatch.Id); command.ExecuteNonQuery();
+                await Denied(() => runner.RunAsync(TextWriter.Null, TextWriter.Null), "native_binding_mismatch", "real MCP session profile must match the locally approved binding");
+                check(Revoked(remoteMismatch.Id) && !File.Exists(Path.Combine(root, remoteMismatch.Id + ".started")), "remote binding mismatch revokes accepted principal before native child launch");
+            }
+            var missing = Register();
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(missing, path: Path.Combine(root, "does-not-exist"))))
+            {
+                await Denied(() => runner.RunAsync(TextWriter.Null, TextWriter.Null), "native_launch_failed", "missing native executable fails safely");
+                check(Revoked(missing.Id), "native process start failure revokes its accepted binding");
+            }
+            var unavailable = Register();
+            var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
+            var unusedPort = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
+            {
+                var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(unavailable, broker: new Uri($"http://127.0.0.1:{unusedPort}/mcp")));
+                await Denied(() => runner.RunAsync(TextWriter.Null, TextWriter.Null), "revocation_unconfirmed", "unavailable broker cannot falsely confirm remote credential rejection");
+                check(Revoked(unavailable.Id) && !runner.RevocationConfirmed && !File.Exists(Path.Combine(root, unavailable.Id + ".started")), "broker preflight failure revokes local principal and never launches a child");
+                await Denied(() => runner.DisposeAsync().AsTask(), "revocation_unconfirmed", "unavailable remote cleanup remains explicitly unconfirmed on retry");
+            }
+            var copied = Register();
+            var copyStore = new QueueStore(Path.Combine(root, "copied.db"));
+            var copiedBinding = queue.ListSessions().Single(s => s.Id == copied.Id);
+            copyStore.RegisterSession(new(copied.Id, copiedBinding.Harness, copiedBinding.Project, copiedBinding.Workspace, QueueStore.HashToken(copied.Token), copiedBinding.ExpiresAt));
+            var copiedRunner = NativeCopilotLauncher.AdoptApprovedSession(copyStore, Options(copied));
+            {
+                await Denied(() => copiedRunner.RunAsync(TextWriter.Null, TextWriter.Null), "revocation_unconfirmed", "copied local database cannot falsely confirm live broker revocation");
+                check(!Revoked(copied.Id) && !copiedRunner.RevocationConfirmed, "matching remote profile is not proof that local cleanup targeted the broker database");
+                queue.Revoke(copied.Id);
+                await copiedRunner.DisposeAsync();
+                check(copiedRunner.RevocationConfirmed, "remote rejection confirms cleanup after operator fixes the correct database");
+            }
+            var failed = Register();
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(failed, mode: "fail")))
+            {
+                var result = await runner.RunAsync(TextWriter.Null, TextWriter.Null);
+                check(result.ExitCode == 23 && Revoked(failed.Id), "native abnormal exit preserves child exit status and revokes");
+            }
+            var killed = Register();
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(killed, mode: "kill")))
+            {
+                var result = await runner.RunAsync(TextWriter.Null, TextWriter.Null);
+                check(result.ExitCode != 0 && Revoked(killed.Id), "native child SIGKILL still triggers launcher-owned revocation");
+            }
+            var timed = Register();
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(timed, mode: "sleep", duration: TimeSpan.FromSeconds(1))))
+            {
+                await Denied(() => runner.RunAsync(TextWriter.Null, TextWriter.Null), "native_run_timeout", "hung native child reaches bounded execution timeout");
+                check(Revoked(timed.Id) && ChildStopped(Path.Combine(root, timed.Id + ".started")), "timeout independently kills the child and revokes");
+            }
+            var canceled = Register();
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(canceled, mode: "sleep")))
+            using (var cts = new CancellationTokenSource())
+            {
+                var running = runner.RunAsync(TextWriter.Null, TextWriter.Null, cts.Token);
+                await StartedAsync(Path.Combine(root, canceled.Id + ".started")); cts.Cancel();
+                try { await running; throw new Exception("Expected cancellation"); } catch (OperationCanceledException) { }
+                check(Revoked(canceled.Id) && ChildStopped(Path.Combine(root, canceled.Id + ".started")), "caller cancellation stops native child and revokes outside canceled token");
+            }
+            var disposeRunning = Register();
+            var active = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(disposeRunning, mode: "sleep"));
+            var activeRun = active.RunAsync(TextWriter.Null, TextWriter.Null);
+            await StartedAsync(Path.Combine(root, disposeRunning.Id + ".started")); await active.DisposeAsync();
+            try { await activeRun; throw new Exception("Expected disposal cancellation"); } catch (OperationCanceledException) { }
+            check(Revoked(disposeRunning.Id) && ChildStopped(Path.Combine(root, disposeRunning.Id + ".started")), "concurrent disposal cancels child and serializes cleanup safely");
+            var precanceled = Register();
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(precanceled)))
+            {
+                try { await runner.RunAsync(TextWriter.Null, TextWriter.Null, new CancellationToken(true)); throw new Exception("Expected cancellation"); }
+                catch (OperationCanceledException) { }
+                check(Revoked(precanceled.Id), "already-canceled native invocation cannot bypass owned-session cleanup");
+            }
+            var configured = Register(); Directory.CreateDirectory(Path.Combine(workspace, ".github", "hooks"));
+            try
+            {
+                await using var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(configured));
+                await Denied(() => runner.RunAsync(TextWriter.Null, TextWriter.Null), "native_workspace_configuration", "repository executable hooks require a separate reviewed mode");
+                check(Revoked(configured.Id) && Directory.Exists(Path.Combine(workspace, ".github", "hooks")), "workspace refusal revokes binding without modifying project configuration");
+            }
+            finally { Directory.Delete(Path.Combine(workspace, ".github"), true); }
+            var cleanup = Register(); var retry = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(cleanup));
+            using (var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = database }.ToString()))
+            {
+                db.Open(); using var command = db.CreateCommand();
+                command.CommandText = "CREATE TRIGGER native_synthetic_revoke_failure BEFORE UPDATE OF revoked ON sessions BEGIN SELECT RAISE(ABORT, 'synthetic retryable failure'); END";
+                command.ExecuteNonQuery();
+                try
+                {
+                    await Denied(() => retry.RunAsync(TextWriter.Null, TextWriter.Null), "revocation_unconfirmed", "native normal exit never hides unconfirmed registry revocation");
+                    check(retry.IsLocallyClosed && !retry.RevocationConfirmed && !Revoked(cleanup.Id), "native local closure and broker revocation are distinct states");
+                }
+                finally { command.CommandText = "DROP TRIGGER native_synthetic_revoke_failure"; command.ExecuteNonQuery(); }
+            }
+            await retry.DisposeAsync();
+            check(retry.RevocationConfirmed && Revoked(cleanup.Id), "native revocation can be retried after storage recovers");
+            var disposed = Register();
+            var unstarted = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(disposed)); await unstarted.DisposeAsync();
+            check(Revoked(disposed.Id), "disposing an adopted native principal without launch still revokes it");
+            check(queue.ListRoutes().Count == 0, "native launcher never generated credentials, registered sessions or granted routes");
+        }
+        finally
+        {
+            await app.StopAsync();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static async Task StartedAsync(string marker)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        while (!File.Exists(marker)) await Task.Delay(20, timeout.Token);
+    }
+    private static bool ChildStopped(string marker)
+    {
+        if (!File.Exists(marker)) return false;
+        try { using var process = Process.GetProcessById(int.Parse(File.ReadAllText(marker))); return process.HasExited; }
+        catch (ArgumentException) { return true; }
+    }
+    private const string FakeCli = """
+#!/usr/bin/python3
+import json, os, signal, sys, time
+args=sys.argv[1:]
+prompt=json.loads(args[args.index('-p')+1]); mode=prompt['mode']
+assert '--resume' not in args and '--fleet' not in args and '--acp' not in args
+assert not any(x in os.environ for x in ('GITHUB_TOKEN','GH_TOKEN','COPILOT_GITHUB_TOKEN','COPILOT_ALLOW_ALL','COPILOT_PROVIDER_API_KEY_COMMAND'))
+assert os.environ['COPILOT_HOME']==os.environ['HOME']
+assert json.load(open(os.path.join(os.environ['HOME'],'config.json')))['disableAllHooks'] is True
+path=next(x.split('=@',1)[1] for x in args if x.startswith('--additional-mcp-config=@'))
+with open(path) as f: config=json.load(f)
+server=config['mcpServers']['switchboard']; token=server['headers']['Authorization'][7:]
+assert token not in '\0'.join(sys.argv) and token not in '\0'.join(os.environ.values())
+assert sorted(server['tools'])==sorted(['switchboard_send','switchboard_read_inbox','switchboard_ack','switchboard_message_status','switchboard_session_info'])
+allowed=next(x.split('=',1)[1] for x in args if x.startswith('--available-tools='))
+assert sorted(allowed.split(','))==sorted('switchboard/'+x for x in server['tools'])
+for directory, dirs, files in os.walk(os.environ['HOME']):
+    for name in files: assert token.encode() not in open(os.path.join(directory,name),'rb').read()
+with open(prompt['marker'],'w') as marker: marker.write(str(os.getpid()))
+print('STATE:'+os.environ['HOME'],flush=True)
+print('FIVE_TOOLS_ONLY',flush=True)
+if mode=='sleep': time.sleep(60)
+if mode=='kill': os.kill(os.getpid(),signal.SIGKILL)
+if mode=='fail': sys.exit(23)
+if mode=='echo':
+    for raw in [token,os.environ['COPILOT_PROVIDER_API_KEY']]:
+      for secret in [raw,json.dumps(raw,ensure_ascii=False)[1:-1]]:
+        for sink in [sys.stdout,sys.stderr]:
+            sink.write(secret[:7]); sink.flush(); time.sleep(.03)
+            sink.write(secret[7:]+'\n'); sink.flush()
+print('FAKE_NATIVE_OK',flush=True)
+print('FAKE_STDERR_OK',file=sys.stderr,flush=True)
+""";
+}

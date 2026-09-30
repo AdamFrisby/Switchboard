@@ -92,10 +92,14 @@ namespace Switchboard
                 if (config["Switchboard:WorkerEnabled"] != "false") builder.Services.AddHostedService<EventWorker>();
             }
             var app = builder.Build();
+            // Public correlation nonce, not a credential or durable database identity. Native cleanup
+            // must not mistake a replacement process's denial for the authenticated instance it used.
+            var instanceId = Guid.NewGuid().ToString("N");
             app.MapGet("/health", () => new { status = "ok", configured = store.HasSessions(), eventsEnabled });
             app.Use(async (context, next) =>
             {
                 if (!context.Request.Path.StartsWithSegments("/mcp")) { await next(); return; }
+                context.Response.Headers["Switchboard-Instance"] = instanceId;
                 if (context.Request.Headers.ContainsKey("Origin")) { context.Response.StatusCode = 403; return; }
                 var authorization = context.Request.Headers.Authorization.ToString();
                 try

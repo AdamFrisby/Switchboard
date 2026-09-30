@@ -1,7 +1,11 @@
 using Switchboard.Standalone;
+using Switchboard;
+using System.Text.Json;
 
 const string help = """
-Switchboard standalone bridge: experimental protocol component, not a replacement Codex UI.
+Switchboard standalone tools: native Copilot prompt mode and an experimental Codex bridge.
+
+  dotnet run --project src/Switchboard.Standalone -- copilot --help
 
   dotnet run --project src/Switchboard.Standalone -- dry-run --project PROJECT --workspace ABSOLUTE_PATH --broker MCP_URL
 
@@ -12,12 +16,13 @@ start Codex, spend model quota, or modify your normal interactive CLI setup.
 Run the synthetic protocol proof with:
   dotnet run --project tests/Switchboard.Standalone.Specs
 
-See docs/standalone.md for the native-CLI compatibility gap and optional live-pilot decision.
+See docs/copilot-native.md for native Copilot setup; docs/standalone.md covers the Codex compatibility gap.
 """;
 try
 {
     if (args.Length == 0 || args is ["help"] or ["--help"]) { Console.WriteLine(help); return; }
-    if (args[0] != "dry-run") throw new ArgumentException("Only dry-run is implemented; no live launcher is enabled");
+    if (args[0] == "copilot") { Environment.ExitCode = await NativeCopilotCommand.RunAsync(args[1..]); return; }
+    if (args[0] != "dry-run") throw new ArgumentException("Expected dry-run or copilot; see --help");
     var options = new Dictionary<string, string>(StringComparer.Ordinal);
     for (var i = 1; i < args.Length; i += 2)
     {
@@ -34,6 +39,26 @@ try
 }
 catch (Exception e) when (e is ArgumentException or UriFormatException)
 {
-    Console.Error.WriteLine("Invalid standalone command or launch inputs. Use --help. No live action taken.");
+    Console.Error.WriteLine("Invalid standalone command or launch inputs. Use --help.");
     Environment.ExitCode = 2;
+}
+catch (BridgeException e)
+{
+    Console.Error.WriteLine(JsonSerializer.Serialize(new { code = e.Code, message = e.Message }));
+    Environment.ExitCode = 1;
+}
+catch (SwitchboardException e)
+{
+    Console.Error.WriteLine(JsonSerializer.Serialize(new { code = e.Code, message = e.Message }));
+    Environment.ExitCode = 1;
+}
+catch (OperationCanceledException)
+{
+    Console.Error.WriteLine("Native run canceled; confirm the exact session is revoked with the operator CLI.");
+    Environment.ExitCode = 130;
+}
+catch (Exception)
+{
+    Console.Error.WriteLine("Standalone execution failed. Raw errors are suppressed; check protected storage and confirm the exact session's revocation.");
+    Environment.ExitCode = 1;
 }

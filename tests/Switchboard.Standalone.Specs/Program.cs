@@ -236,6 +236,19 @@ await retryCleanup.DisposeAsync();
 Check(retryCleanup.RevocationConfirmed, "confirmed revocation disposal is idempotent");
 await a.CloseAsync(); await b.CloseAsync(); await replacement.CloseAsync();
 await app.StopAsync();
+await NativeCopilotCases.RunAsync(Check);
+var nativeArgs = new[] { "--database", "/synthetic/db", "--copilot", "/synthetic/copilot", "--session", Guid.NewGuid().ToString("D"),
+    "--project", "synthetic", "--workspace", "/synthetic/workspace", "--broker", "http://127.0.0.1:1/mcp",
+    "--token-env", "APPROVED_SESSION_CREDENTIAL", "--prompt", "synthetic" };
+Check(NativeCopilotCommand.Parse(nativeArgs)["token-env"] == "APPROVED_SESSION_CREDENTIAL", "native CLI accepts an environment variable name without credential argv");
+await Denied(() => { NativeCopilotCommand.ValidateProviderVariableNames(["COPILOT_PROVIDER_API_KEY", "COPILOT_PROVIDER_API_KEY_COMMAND"]); return Task.CompletedTask; },
+    "unsupported_provider_configuration", "native CLI rejects unsupported provider identity overrides instead of silently falling back to a static key");
+foreach (var suffix in new[] { new[] { "--resume", "previous" }, new[] { "--session", "replacement" }, new[] { "--timeout-seconds", "3601" } })
+{
+    var denied = false;
+    try { NativeCopilotCommand.Parse([.. nativeArgs, .. suffix]); } catch (ArgumentException) { denied = true; }
+    Check(denied, "native CLI refuses unsupported, repeated or unbounded argument: " + suffix[0]);
+}
 Console.WriteLine($"{passed} standalone assertions passed. Fake host and synthetic loopback only; no real Codex, model quota, production grants, or external callbacks.");
 
 sealed class FakeBroker(bool includeInfo = true, bool omitRequired = false, bool badSchema = false) : IBrokerTools

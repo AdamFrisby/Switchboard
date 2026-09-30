@@ -25,14 +25,17 @@ public sealed class BrokerToolClient : IBrokerTools, IDisposable
     private readonly Uri _endpoint;
     private string? _credential;
     private long _nextId;
+    private readonly string? _expectedInstance;
+    public string? InstanceId { get; private set; }
 
-    public BrokerToolClient(Uri endpoint, string credential)
+    public BrokerToolClient(Uri endpoint, string credential, string? expectedInstance = null)
     {
         ValidateEndpoint(endpoint);
         if (credential.Length is < 24 or > 512 || credential.Any(char.IsControl))
             throw new ArgumentException("Invalid session credential", nameof(credential));
         _endpoint = endpoint;
         _credential = credential;
+        _expectedInstance = expectedInstance;
         _http = new(CreateTransportHandler())
         { Timeout = TimeSpan.FromSeconds(30) };
     }
@@ -111,7 +114,13 @@ public sealed class BrokerToolClient : IBrokerTools, IDisposable
         request.Headers.Add("Mcp-Method", method);
         if (parameters["name"] is JsonNode name) request.Headers.Add("Mcp-Name", name.GetValue<string>());
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        var instanceValues = response.Headers.TryGetValues("Switchboard-Instance", out var instanceHeader) ? instanceHeader.ToArray() : [];
+        InstanceId = instanceValues.Length == 1 && Guid.TryParseExact(instanceValues[0], "N", out _) ? instanceValues[0] : null;
+        if (_expectedInstance is not null && InstanceId != _expectedInstance)
+            throw new BridgeException("broker_instance_changed", "Configured broker instance changed or did not identify itself");
         // Do not relay raw transport bodies or exception text into the model: they may contain secrets.
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+            throw new BridgeException("broker_unauthorized", "Broker rejected the session credential (HTTP 401)");
         if (!response.IsSuccessStatusCode)
             throw new BridgeException("broker_http_error", $"Broker refused the request (HTTP {(int)response.StatusCode})");
         using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
