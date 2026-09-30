@@ -125,3 +125,11 @@ Categories distinguish an observed HTTP rejection, TLS validation/failure, DNS/c
 After a **new claim owned by this process**, an inference transport failure may create the separate private `copilot-openrouter-one-shot.transport.json` evidence file. Exclusive creation and fsync prevent replacement; diagnostic write failure is reported safely and does not release admission or enable a second request. Reopening an existing admission cannot add diagnostics to that old run. The original 2026-09-30 ambiguous admission and its missing detail remain unchanged; no inference was repeated to validate these diagnostics.
 
 The diagnostic additions have synthetic coverage for HTTP status, exclusion of all request IDs and realistic credential-suffix echoes, nested TLS/DNS/socket failures, read-phase timeout, private-text canaries, immutable admission/evidence, failed diagnostic storage and refusal to write evidence for an old run.
+
+## Separately authorized diagnostic outcome: 2026-09-30
+
+After reviewing the structured-diagnostic changes, one separately recorded read-only diagnostic attempt was admitted. It received an **HTTP 404** on the fixed inference endpoint, in `open_or_response_headers`, classified as `http_rejection` with exception type `HTTPError`. Safe evidence persisted without headers, request IDs, response body or credentials. This establishes an HTTP response, not successful inference or confirmed provider processing.
+
+The original and diagnostic admissions both remain `AMBIGUOUS` and forbid automatic retry. Neither record was reset, replaced or reused. No additional completion was made after this diagnostic result. A credential-free endpoint metadata lookup listed one zero-price ModelRun endpoint with status `-2`; its parameter list included tools/tool_choice but omitted parallel_tool_calls. Those are possible eligibility constraints, not a confirmed explanation of the 404; the status value's meaning was not established from authoritative documentation.
+
+Real-provider inference remains unverified. Native Copilot lifecycle and normal-terminal support are separate from both this provider diagnostic and the passing ACP/MCP loopback tests.
