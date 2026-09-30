@@ -18,9 +18,15 @@ No harness-specific transport, task lifecycle, commercial schema or calendar sem
 
 Tool: `switchboard_send`
 
-Arguments: `recipient`, `dedupe_key`, `body`, optional `parent_message_id`, optional `ttl_seconds` (default 3,600). Body is an opaque UTF-8 string of at most 16 KiB. The authenticated connection determines sender. Results are JSON in MCP text content with `messageId`, `conversationId` and `duplicate`. Tool errors set `isError` and contain `code` and `message`.
+Arguments: `recipient`, `dedupe_key`, `body`, optional `parent_message_id`, optional `ttl_seconds` (default 3,600), optional `expires_at` (absolute Unix seconds). Body is an opaque UTF-8 string of at most 16 KiB. The authenticated connection determines sender. Results are JSON in MCP text content with `messageId`, `conversationId` and `duplicate`. Tool errors set `isError` and contain `code` and `message`.
 
 Use one stable dedupe key for a logical send. Retries must keep all arguments identical. The key is scoped to the exact sender session. Never reuse a key for a revised payload. For a reply, supply the received `messageId` as parent; the broker derives the next hop and conversation ID.
+
+Before relying on this option, verify `tools/list` advertises `expires_at` in the send input schema; an older host might otherwise ignore an unknown argument. Fail closed instead of silently dropping the deadline.
+
+An absolute deadline prevents a prepared request whose first delivery was delayed from starting a fresh full TTL later. Effective expiry is `min(acceptance time + ttl_seconds, expires_at)` when supplied. A new send at or after that deadline fails with `deadline_exceeded` and creates no message. Freeze both deadline and relative TTL with the body/key before the first attempt; changing either under the same key conflicts. Omitted or null `expires_at` retains the old fingerprint format for pre-upgrade requests.
+
+An identical already-accepted send still returns its original duplicate receipt after expiry, provided current session/route authorization passes. This is acceptance recovery, not fresh delivery: it never extends the stored expiry or reopens an expired inbox item. Revalidate domain deadlines before side effects because an operation already in progress cannot be unsent at the deadline.
 
 ## Read and process
 

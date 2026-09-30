@@ -154,6 +154,7 @@ Denied(() => safeTransport.ValidateUrl("https://evil.example/a"), "callback_deni
 Denied(() => SafeWebhookTransport.DecodeSecret("whsec_YQ=="), "invalid_argument", "undersized webhook key rejected");
 
 OperatorCases.Run(Check, root);
+DeadlineCases.Run(Check, root);
 
 // In-memory HTTP handlers exercise the real request/challenge/signature code without external callbacks.
 SafeWebhookTransport HttpTransport(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handle) =>
@@ -273,6 +274,9 @@ var discovered = await Rpc(Token("http-a"), "server/discover", v2: true); Check(
 var initialized = await Rpc(Token("http-a"), "initialize", new { protocolVersion = "2025-11-25", capabilities = new { }, clientInfo = new { name = "synthetic-spec", version = "1" } });
 Check(initialized.TryGetProperty("result", out _), "official MCP SDK legacy initialization");
 var toolList = await Rpc(Token("http-a"), "tools/list", new { }); Check(toolList.GetProperty("result").GetProperty("tools").GetArrayLength() == 5, "MCP exposes only five session/messaging tools, no operator tools");
+var pastDeadline = await Rpc(Token("http-a"), "tools/call", new { name = "switchboard_send", arguments = new { recipient = "http-b", dedupe_key = "past-deadline-http", body = "must never enqueue", expires_at = DateTimeOffset.UtcNow.AddSeconds(-1).ToUnixTimeSeconds() } });
+using (var rejectedDeadline = JsonDocument.Parse(pastDeadline.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!))
+    Check(pastDeadline.GetProperty("result").GetProperty("isError").GetBoolean() && rejectedDeadline.RootElement.GetProperty("code").GetString() == "deadline_exceeded", "MCP optional absolute deadline rejects a late first acceptance");
 var toolSend = await Rpc(Token("http-a"), "tools/call", new { name = "switchboard_send", arguments = new { recipient = "http-b", dedupe_key = "http-one", body = "hello over MCP" } });
 Check(!toolSend.GetProperty("result").TryGetProperty("isError", out var toolError) || !toolError.GetBoolean(), "MCP authenticated tool invokes durable queue");
 var sessionInfoResponse = await Rpc(Token("http-a"), "tools/call", new { name = "switchboard_session_info", arguments = new { } });

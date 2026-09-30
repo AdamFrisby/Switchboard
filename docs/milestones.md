@@ -8,7 +8,7 @@ Independent review found and closed two recovery defects: exhausted handovers co
 
 ## Operator and standalone client slice
 
-The current local Release build passes **156 core specifications and 71 standalone assertions**, with zero warnings/errors. The operator CLI supports database initialization, exact-session registration, route management, revocation, successor handover, queue diagnostics and explicit dead-letter recovery. No hand-edited policy JSON is required. Registry bootstrap is atomic and one-time; a restart preserves current grants and denials.
+The current local Release build passes **169 core specifications and 72 standalone assertions**, with zero warnings/errors. The operator CLI supports database initialization, exact-session registration, route management, revocation, successor handover, queue diagnostics and explicit dead-letter recovery. No hand-edited policy JSON is required. Registry bootstrap is atomic and one-time; a restart preserves current grants and denials.
 
 Recovery preserves message IDs, dedupe, expiry and cumulative attempts. Operators can inspect retained messages by exact ID or page beyond the latest 100 entries. A read-only MCP tool exposes the caller's trusted binding and permitted recipients. The official C# MCP SDK 2.2.0 client passes a real authenticated discovery/session-info round-trip.
 
@@ -21,6 +21,10 @@ The [full process journey](end-to-end.md) now passes 55 assertions plus 18 expec
 The [actual GitHub Copilot CLI 1.0.89 proof](copilot.md) passes 14 checks with a deterministic loopback provider: two same-process ACP sessions have separate broker identities/routes and perform send/read/ack/status/dedupe/reply/revocation. Twenty fake-provider requests, zero external model requests or provider credentials. This is an ACP integration proof, not a native terminal or resume/fork lifecycle guarantee.
 
 Hosted CI has not run: existing GitHub access lacks workflow scope; a nonexecuting template is included at `docs/ci-template.yml`. The pinned dependency graph has no additional packages in this slice. Repository remains private and MIT licensed. External integration, deployment and real persistent credentials are not configured.
+
+## Absolute producer deadlines
+
+An optional Unix-seconds `expires_at` clamps message lifetime independently of delayed first delivery. New acceptance after that deadline fails; an identical prior acceptance still recovers its original receipt without reopening delivery. Omitted/null values retain pre-upgrade dedupe fingerprints. Thirteen added core/wire checks and a legacy-catalog downgrade regression pass. Adapters must require the advertised field before relying on this guarantee.
 
 ## Next bounded validation
 

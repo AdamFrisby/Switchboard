@@ -88,6 +88,7 @@ Check(FailureCode(await bridge.DispatchAsync(bridge.RuntimeGeneration, Call(thre
 Check(FailureCode(await bridge.DispatchAsync(bridge.RuntimeGeneration, Call(thread: "unknown", call: "unknown"))) == "thread_denied", "unknown thread denied before broker dispatch");
 Check(FailureCode(await bridge.DispatchAsync(bridge.RuntimeGeneration, Call(tool: "switchboard_admin_register", call: "admin"))) == "tool_denied", "operator tool denied even if advertised by broker");
 Check(FailureCode(await bridge.DispatchAsync(bridge.RuntimeGeneration, Call(arguments: new { recipient = "b", dedupe_key = "x", body = "x", sender = "spoof" }, call: "spoof"))) == "invalid_arguments", "model-supplied sender cannot change authenticated identity");
+Check(FailureCode(await bridge.DispatchAsync(bridge.RuntimeGeneration, Call(arguments: new { recipient = "b", dedupe_key = "x", body = "x", expires_at = 2000000000L }, call: "unsupported-deadline"))) == "invalid_arguments", "absolute deadline cannot silently downgrade through a legacy broker schema");
 var namespaced = JsonNode.Parse(Call(call: "namespaced").GetRawText())!;
 namespaced["params"]!["namespace"] = "other";
 Check(FailureCode(await bridge.DispatchAsync(bridge.RuntimeGeneration, JsonSerializer.SerializeToElement(namespaced))) == "tool_denied", "unexpected dynamic-tool namespace denied");

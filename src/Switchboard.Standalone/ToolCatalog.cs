@@ -7,7 +7,7 @@ public sealed class ToolCatalog
 {
     private static readonly Dictionary<string, string[]> Allowed = new(StringComparer.Ordinal)
     {
-        ["switchboard_send"] = ["recipient", "dedupe_key", "body", "parent_message_id", "ttl_seconds"],
+        ["switchboard_send"] = ["recipient", "dedupe_key", "body", "parent_message_id", "ttl_seconds", "expires_at"],
         ["switchboard_read_inbox"] = ["limit"],
         ["switchboard_ack"] = ["message_id", "lease_receipt"],
         ["switchboard_message_status"] = ["message_id"],
@@ -57,8 +57,9 @@ public sealed class ToolCatalog
         if (arguments.GetRawText().Length > 65536) throw new BridgeException("invalid_arguments", "Tool arguments exceed the bridge limit");
         Wire.UniqueProperties(arguments);
         foreach (var property in arguments.EnumerateObject())
-            if (!Allowed[name].Contains(property.Name, StringComparer.Ordinal))
-                throw new BridgeException("invalid_arguments", "Unexpected tool argument");
+            if (!Allowed[name].Contains(property.Name, StringComparer.Ordinal) ||
+                !tool.InputSchema.GetProperty("properties").TryGetProperty(property.Name, out _))
+                throw new BridgeException("invalid_arguments", "Unexpected or unsupported tool argument");
         if (tool.InputSchema.TryGetProperty("required", out var required))
             foreach (var field in required.EnumerateArray())
                 if (!arguments.TryGetProperty(field.GetString()!, out _)) throw new BridgeException("invalid_arguments", "Required tool argument missing");

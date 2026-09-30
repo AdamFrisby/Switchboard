@@ -3,7 +3,8 @@ namespace Switchboard;
 public sealed record SessionBinding(string Id, string Harness, string Project, string Workspace,
     string TokenHash, long ExpiresAt);
 public sealed record SendRequest(string Recipient, string DedupeKey, string Body,
-    string? ParentMessageId = null, int TtlSeconds = 3600);
+    string? ParentMessageId = null, int TtlSeconds = 3600,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? ExpiresAt = null);
 public sealed record SendReceipt(string MessageId, string ConversationId, bool Duplicate);
 public sealed record InboxMessage(string MessageId, string Sender, string Recipient,
     string OriginalRecipient, string Body, string ConversationId, string? ParentMessageId,

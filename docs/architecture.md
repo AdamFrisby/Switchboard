@@ -6,7 +6,7 @@ The broker has five durable concerns: immutable session bindings, exact directed
 
 A `send` transaction checks current identity and routing, compares a SHA-256 request fingerprint under `(sender session, dedupe key)`, applies bounds, inserts the inbox message, and inserts outbox records for active matching subscriptions. No HTTP calls occur in the transaction. The original recipient is retained independently from the current recipient for audited handover.
 
-Dedupe covers the exact message body string, recipient, parent ID and TTL. A conflicting request under the same key fails. A retry of the same accepted request returns the same message ID. Authorization is rechecked even for a duplicate. If a route or sender has been revoked, retrying an old acceptance cannot be used to bypass that revocation.
+Dedupe covers the exact message body string, recipient, parent ID, TTL and optional absolute deadline. Omitted/null absolute deadlines retain the legacy fingerprint format. Effective expiry is the earlier of acceptance plus TTL and the supplied Unix deadline; a late first arrival is rejected, while an identical prior acceptance can recover its receipt without extending expiry. A conflicting request under the same key fails. A retry of the same accepted request returns the same message ID. Authorization is rechecked even for a duplicate. If a route or sender has been revoked, retrying an old acceptance cannot be used to bypass that revocation.
 
 ## Processing states
 

@@ -170,8 +170,8 @@ public sealed partial class QueueStore
     public SendReceipt Send(string sender, SendRequest request)
     {
         ValidId(request.Recipient, "recipient"); ValidId(request.DedupeKey, "dedupe key");
-        if (string.IsNullOrEmpty(request.Body) || Encoding.UTF8.GetByteCount(request.Body) > _limits.MaxBodyBytes || request.TtlSeconds is < 1 or > 86400)
-            throw new SwitchboardException("invalid_argument", "Body or TTL exceeds bounds");
+        if (string.IsNullOrEmpty(request.Body) || Encoding.UTF8.GetByteCount(request.Body) > _limits.MaxBodyBytes || request.TtlSeconds is < 1 or > 86400 || request.ExpiresAt is <= 0)
+            throw new SwitchboardException("invalid_argument", "Body, TTL or absolute deadline exceeds bounds");
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
         Route(db, tx, sender, request.Recipient);
         var fingerprint = Hash(JsonSerializer.Serialize(request));
@@ -184,6 +184,10 @@ public sealed partial class QueueStore
                 return new(reader.GetString(0), reader.GetString(1), true);
             }
         }
+        var acceptedAt = Now;
+        var expiresAt = Math.Min(acceptedAt + request.TtlSeconds, request.ExpiresAt ?? long.MaxValue);
+        if (expiresAt <= acceptedAt)
+            throw new SwitchboardException("deadline_exceeded", "The absolute message deadline passed before durable acceptance");
         Expire(db, tx);
         var id = "msg_" + Guid.NewGuid().ToString("N"); var conversation = id; var hop = 0;
         if (request.ParentMessageId is not null)
@@ -204,7 +208,7 @@ public sealed partial class QueueStore
             INSERT INTO messages(id,sender,recipient,original_recipient,dedupe_key,fingerprint,body,conversation_id,parent_id,hop,created_at,expires_at)
             VALUES($id,$s,$r,$r,$d,$f,$b,$c,$p,$hop,$now,$e)
             """, ("$id", id), ("$s", sender), ("$r", request.Recipient), ("$d", request.DedupeKey), ("$f", fingerprint), ("$b", request.Body),
-            ("$c", conversation), ("$p", request.ParentMessageId), ("$hop", hop), ("$now", Now), ("$e", Now + request.TtlSeconds));
+            ("$c", conversation), ("$p", request.ParentMessageId), ("$hop", hop), ("$now", acceptedAt), ("$e", expiresAt));
         EnqueueEvents(db, tx, id, request.Recipient, Now);
         Audit(db, tx, "message.accepted", id, $"{sender}->{request.Recipient}"); tx.Commit();
         return new(id, conversation, false);
