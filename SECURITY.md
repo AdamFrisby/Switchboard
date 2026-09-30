@@ -17,7 +17,7 @@ Bearer authentication is a prototype session mechanism; credentials must be high
 - Deploy TLS, exact allowed hosts, outbound firewall restrictions, monitoring and disk limits
 - Run real callback verification/wake/read/ack tests only after appropriate setup approval
 - Network-test callback DNS rebinding, redirects, IPv6 and certificate handling independently
-- Exercise recovery under process termination, database/WAL backup and restore, disk-full and lock contention
+- Extend the verified post-send/lease/ack abrupt-restart checks with database/WAL backup and restore, mid-transaction faults, disk-full and lock contention
 - Select a retention/tombstone policy before the retained-record backpressure cap is reached
 - Benchmark realistic 70-session workloads and monitor queue age, dead letters and callback failure rates
 - Re-audit pinned direct/native/transitive dependencies and review draft MCP Events changes

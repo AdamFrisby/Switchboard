@@ -40,3 +40,7 @@ HTTP requests are bounded to 64 KiB and 120 requests per authenticated session p
 - No broker-mediated exactly-once remote side effects
 - No guaranteed Events replay or ordering
 - No production load benchmark, backup/restore drill or real harness connection yet
+
+## Executable abrupt-process check
+
+`scripts/crash_recovery.py` validates six loopback-only cases against the built Release server. It kills only child processes it started: immediately after acknowledged send, after acquiring a processing lease, and after acknowledging processing. Restarts preserve dedupe and message IDs, preserve unexpired leases, redeliver after the real 60-second lease duration with a new receipt, reject the old receipt and retain the final processed state. This is actual process loss, not only reopening a database connection. It does not yet simulate loss during an in-progress SQLite transaction, filesystem failure or backup restore.

@@ -27,6 +27,15 @@ dotnet build Switchboard.slnx --no-restore
 dotnet run --project tests/Switchboard.Specs --no-build
 ```
 
+For an actual abrupt-process recovery check (approximately 65 seconds, Python 3 standard library only):
+
+```sh
+dotnet build Switchboard.slnx --configuration Release --no-restore
+python3 scripts/crash_recovery.py
+```
+
+That harness starts only its own loopback server processes, disables HTTP proxies, kills and restarts those processes, and verifies send/dedupe, lease recovery, stale-receipt rejection and acknowledged processing. It never targets an existing server.
+
 The test program provisions only synthetic sessions in generated databases under ignored `artifacts/`. It checks isolation, restart/retry behavior and a real loopback MCP HTTP server. Its callback transport is a fake; it does not connect a real agent, grant persistent access or deliver to an external service.
 
 ## Start a local broker
