@@ -51,3 +51,5 @@ No real-provider test is included in this script. Before one, approve the exact 
 A separate [one-shot diagnostic guard](copilot-live-probe.md) provides offline policy checks, real CLI keyless shape checks, and an explicitly gated single-inference mode. Its default operation never loads a provider key. The ordinary acceptance fixture above remains independent of external inference.
 
 The separately authorized one-shot OpenRouter attempt returned a redacted upstream transport failure and retained an ambiguous, non-retryable admission. It did not establish real-provider inference compatibility; see the recorded outcome in the guard guide.
+
+The [native CLI guide](copilot-native.md) separately verifies normal `copilot -p` session identity and a real MCP call using anonymous-pipe configuration. This does not rely on ACP and does not replace the native UI. The first supported-launcher target is fresh single-session prompt mode; interactive switching and inherited subagents remain outside its identity guarantee.

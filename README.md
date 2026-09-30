@@ -25,7 +25,7 @@ bash scripts/check.sh --journey
 
 This performs a locked Release build, both specification suites and the real operator/server/official-SDK-client [end-to-end journey](docs/end-to-end.md). The journey takes about 68 seconds because it waits for a real processing lease after killing its own receiver and broker processes. It verifies recovery without repeating the receiver's committed effect. No model quota, account key or external callback is required.
 
-For the optional real Copilot CLI with a deterministic fake provider, see [Copilot acceptance](docs/copilot.md).
+For the optional real Copilot CLI with a deterministic fake provider, see [Copilot acceptance](docs/copilot.md) and the [native prompt-mode checks](docs/copilot-native.md).
 
 ## Run individual checks
 
