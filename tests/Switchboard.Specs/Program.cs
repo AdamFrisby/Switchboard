@@ -152,6 +152,74 @@ Denied(() => safeTransport.ValidateUrl("http://callbacks.example.com/a"), "callb
 Denied(() => safeTransport.ValidateUrl("https://evil.example/a"), "callback_denied", "unapproved callback host denied");
 Denied(() => SafeWebhookTransport.DecodeSecret("whsec_YQ=="), "invalid_argument", "undersized webhook key rejected");
 
+// In-memory HTTP handlers exercise the real request/challenge/signature code without external callbacks.
+SafeWebhookTransport HttpTransport(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handle) =>
+    new(new HashSet<string>(["callbacks.example.com"]), () => new HttpClient(new CallbackHandler(handle)) { Timeout = TimeSpan.FromMilliseconds(250) }, clock);
+async Task ChallengeDenied(SafeWebhookTransport transport, string code, string label)
+{
+    try { await transport.VerifyAsync("sub_synthetic", "https://callbacks.example.com/verify", secret, CancellationToken.None); }
+    catch (SwitchboardException e) when (e.Code == code) { Check(true, label); return; }
+    throw new Exception("Expected callback rejection: " + label);
+}
+var verificationCalls = 0;
+var validCallback = HttpTransport(async (request, ct) =>
+{
+    verificationCalls++;
+    var bytes = await request.Content!.ReadAsByteArrayAsync(ct); var text = Encoding.UTF8.GetString(bytes);
+    var id = request.Headers.GetValues("webhook-id").Single(); var timestamp = request.Headers.GetValues("webhook-timestamp").Single();
+    var expected = "v1," + Convert.ToBase64String(HMACSHA256.HashData(Convert.FromBase64String(secret[6..]), Encoding.UTF8.GetBytes($"{id}.{timestamp}.{text}")));
+    Check(request.Headers.GetValues("webhook-signature").Single() == expected && request.Headers.GetValues("X-MCP-Subscription-Id").Single() == "sub_synthetic", "verification signs exact body bytes and subscription identity");
+    using var payload = JsonDocument.Parse(bytes); Check(payload.RootElement.GetProperty("type").GetString() == "verification", "verification request contains protocol challenge");
+    return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { challenge = payload.RootElement.GetProperty("challenge").GetString() }) };
+});
+await validCallback.VerifyAsync("sub_synthetic", "https://callbacks.example.com/verify", secret, CancellationToken.None);
+Check(verificationCalls == 1, "matching signed callback challenge activates verification");
+await ChallengeDenied(HttpTransport((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { challenge = "mismatch" }) })), "challenge_failed", "mismatched challenge rejected");
+await ChallengeDenied(HttpTransport((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("invalid-json") })), "challenge_failed", "malformed callback response rejected");
+await ChallengeDenied(HttpTransport((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(new string('x', 4097)) })), "challenge_failed", "oversized callback response rejected");
+await ChallengeDenied(HttpTransport((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") })), "challenge_failed", "non-object callback JSON rejected as challenge failure");
+var redirectCalls = 0;
+await ChallengeDenied(HttpTransport((_, _) => { redirectCalls++; return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://callbacks.example.com/redirected") } }); }), "challenge_failed", "redirect response cannot verify callback");
+Check(redirectCalls == 1, "callback logic does not follow redirect responses");
+await ChallengeDenied(HttpTransport((_, _) => throw new HttpRequestException("synthetic network failure")), "challenge_failed", "callback connection failure is categorized");
+await ChallengeDenied(HttpTransport(async (_, ct) => { await Task.Delay(Timeout.InfiniteTimeSpan, ct); return new(HttpStatusCode.OK); }), "timeout", "callback timeout is categorized");
+var callbackInvoked = false;
+await ChallengeDenied(HttpTransport((_, _) => { callbackInvoked = true; return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)); }), "challenge_failed", "empty callback response rejected");
+Check(callbackInvoked, "empty response test exercised HTTP path");
+
+var testEvent = new EventDelivery("evt_synthetic", "sub_synthetic", "b", "msg_synthetic", "https://callbacks.example.com/notify", rotatedSecret,
+    secret, clock.GetUtcNow().AddMinutes(5).ToUnixTimeSeconds(), "{\"text\":\"synthetic \u2603\"}", "lease", 1, 1);
+var observedBodies = new List<string>(); var observedSignatures = new List<string>();
+var deliveryTransport = HttpTransport(async (request, ct) =>
+{
+    var text = await request.Content!.ReadAsStringAsync(ct); observedBodies.Add(text);
+    var id = request.Headers.GetValues("webhook-id").Single(); var timestamp = request.Headers.GetValues("webhook-timestamp").Single();
+    var signatures = request.Headers.GetValues("webhook-signature").Single(); observedSignatures.Add(signatures);
+    var expectedCurrent = "v1," + Convert.ToBase64String(HMACSHA256.HashData(Convert.FromBase64String(rotatedSecret[6..]), Encoding.UTF8.GetBytes($"{id}.{timestamp}.{text}")));
+    var expectedPrevious = "v1," + Convert.ToBase64String(HMACSHA256.HashData(Convert.FromBase64String(secret[6..]), Encoding.UTF8.GetBytes($"{id}.{timestamp}.{text}")));
+    Check(id == testEvent.Id && signatures == expectedCurrent + " " + expectedPrevious, "delivery includes independently verified current and rotation signatures");
+    return new(HttpStatusCode.Accepted);
+});
+var accepted = await deliveryTransport.SendAsync(testEvent, CancellationToken.None); clock.Advance(TimeSpan.FromSeconds(1));
+await deliveryTransport.SendAsync(testEvent, CancellationToken.None);
+Check(accepted.Accepted && !accepted.Retryable && observedBodies.All(x => x == testEvent.Body) && observedSignatures[0] != observedSignatures[1], "delivery retries preserve exact body and event ID with fresh signatures");
+foreach (var statusCode in new[] { 408, 429, 500, 410, 413, 400, 302 })
+{
+    var outcome = await HttpTransport((_, _) => Task.FromResult(new HttpResponseMessage((HttpStatusCode)statusCode))).SendAsync(testEvent, CancellationToken.None);
+    Check(!outcome.Accepted && outcome.Retryable == (statusCode is 408 or 429 or 500), "HTTP delivery classification " + statusCode);
+}
+var failedDelivery = await HttpTransport((_, _) => throw new HttpRequestException("synthetic failure")).SendAsync(testEvent, CancellationToken.None);
+Check(!failedDelivery.Accepted && failedDelivery.Retryable, "delivery connection failure retries");
+callbackInvoked = false;
+var oversized = await HttpTransport((_, _) => { callbackInvoked = true; return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)); }).SendAsync(testEvent with { Body = new string('x', 262145) }, CancellationToken.None);
+Check(oversized.Status == 413 && !oversized.Retryable && !callbackInvoked, "oversized event rejected before network path");
+using (var cancelled = new CancellationTokenSource())
+{
+    cancelled.Cancel();
+    try { await deliveryTransport.SendAsync(testEvent, cancelled.Token); throw new Exception("Cancellation swallowed"); }
+    catch (OperationCanceledException) { Check(true, "worker cancellation propagates so its durable lease remains recoverable"); }
+}
+
 // Real loopback MCP HTTP transport with synthetic sessions; no external agents or callbacks.
 var policyPath = Path.Combine(root, "synthetic.policy.json");
 await File.WriteAllTextAsync(policyPath, JsonSerializer.Serialize(new OperatorPolicy([Binding("http-a"), Binding("http-b")], [new("http-a", "http-b")], [])));
@@ -189,6 +257,21 @@ Check(initialized.TryGetProperty("result", out _), "official MCP SDK legacy init
 var toolList = await Rpc(Token("http-a"), "tools/list", new { }); Check(toolList.GetProperty("result").GetProperty("tools").GetArrayLength() == 4, "MCP exposes only four messaging tools, no operator tools");
 var toolSend = await Rpc(Token("http-a"), "tools/call", new { name = "switchboard_send", arguments = new { recipient = "http-b", dedupe_key = "http-one", body = "hello over MCP" } });
 Check(!toolSend.GetProperty("result").TryGetProperty("isError", out var toolError) || !toolError.GetBoolean(), "MCP authenticated tool invokes durable queue");
+var concurrentAllowed = Enumerable.Range(0, 8).Select(i => Rpc(Token("http-a"), "tools/call", new { name = "switchboard_send", arguments = new { recipient = "http-b", dedupe_key = "parallel-http-" + i, body = "allowed" } }));
+var concurrentDenied = Enumerable.Range(0, 8).Select(i => Rpc(Token("http-b"), "tools/call", new { name = "switchboard_send", arguments = new { recipient = "http-a", dedupe_key = "parallel-http-" + i, body = "denied" } }));
+var simultaneous = await Task.WhenAll(concurrentAllowed.Concat(concurrentDenied));
+Check(simultaneous.Take(8).All(r => !r.GetProperty("result").TryGetProperty("isError", out var e) || !e.GetBoolean()) &&
+    simultaneous.Skip(8).All(r => r.GetProperty("result").GetProperty("isError").GetBoolean()), "concurrent HTTP calls keep authenticated session identities isolated");
+using (var originRequest = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "tools/list" }) })
+{
+    originRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token("http-a")); originRequest.Headers.Add("Origin", "https://untrusted.example");
+    using var response = await client.SendAsync(originRequest); Check(response.StatusCode == HttpStatusCode.Forbidden, "browser-origin request denied even with a valid session credential");
+}
+using (var hostRequest = new HttpRequestMessage(HttpMethod.Get, "/health"))
+{
+    hostRequest.Headers.Host = "untrusted.example"; using var response = await client.SendAsync(hostRequest);
+    Check(response.StatusCode == HttpStatusCode.BadRequest, "unapproved HTTP Host rejected by default host filtering");
+}
 var spoofed = await Rpc(Token("http-a"), "events/subscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/x", secret } });
 Check(spoofed.TryGetProperty("error", out _) && fake.Verifications == 0, "event ownership checked before callback verification");
 var subscribed = await Rpc(Token("http-b"), "events/subscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/x", secret } });
@@ -218,4 +301,9 @@ sealed class FakeWebhook : IWebhookTransport
     public bool FailNext { get; set; }
     public Task VerifyAsync(string subscriptionId, string url, string secret, CancellationToken cancellationToken) { Verifications++; if (FailNext) { FailNext = false; throw new SwitchboardException("challenge_failed", "Synthetic mismatch"); } return Task.CompletedTask; }
     public Task<WebhookOutcome> SendAsync(EventDelivery delivery, CancellationToken cancellationToken) => Task.FromResult(new WebhookOutcome(true, false, 202));
+}
+
+sealed class CallbackHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handle) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => handle(request, cancellationToken);
 }

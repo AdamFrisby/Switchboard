@@ -44,3 +44,7 @@ HTTP requests are bounded to 64 KiB and 120 requests per authenticated session p
 ## Executable abrupt-process check
 
 `scripts/crash_recovery.py` validates six loopback-only cases against the built Release server. It kills only child processes it started: immediately after acknowledged send, after acquiring a processing lease, and after acknowledging processing. Restarts preserve dedupe and message IDs, preserve unexpired leases, redeliver after the real 60-second lease duration with a new receipt, reject the old receipt and retain the final processed state. This is actual process loss, not only reopening a database connection. It does not yet simulate loss during an in-progress SQLite transaction, filesystem failure or backup restore.
+
+## HTTP isolation and callback logic checks
+
+The 109-spec suite includes concurrent authenticated MCP calls from differently authorized sessions, rejection of browser Origin requests even with valid credentials, and rejection of unapproved Host values. Callback protocol logic is exercised with in-memory HTTP handlers: matching/mismatched/malformed/non-object/oversized challenges; independently recomputed exact-byte signatures and key rotation; fresh retry signatures; HTTP 408/429/500 versus 410/413/400/302; payload limits; connection failures; and caller cancellation. These do not replace testing real DNS rebinding, TLS, sockets or network redirects.

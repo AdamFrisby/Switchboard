@@ -30,9 +30,16 @@ public interface IWebhookTransport
     Task VerifyAsync(string subscriptionId, string url, string secret, CancellationToken cancellationToken);
     Task<WebhookOutcome> SendAsync(EventDelivery delivery, CancellationToken cancellationToken);
 }
-public sealed class SafeWebhookTransport(IReadOnlySet<string> allowedHosts, TimeProvider? clock = null) : IWebhookTransport
+public sealed class SafeWebhookTransport : IWebhookTransport
 {
-    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly IReadOnlySet<string> _allowedHosts;
+    private readonly TimeProvider _clock;
+    private readonly Func<HttpClient> _clientFactory;
+    public SafeWebhookTransport(IReadOnlySet<string> allowedHosts, TimeProvider? clock = null)
+        : this(allowedHosts, CreateClient, clock) { }
+    // The public constructor always selects the hardened socket transport; tests alone can supply an in-memory handler.
+    internal SafeWebhookTransport(IReadOnlySet<string> allowedHosts, Func<HttpClient> clientFactory, TimeProvider? clock = null)
+    { _allowedHosts = allowedHosts; _clientFactory = clientFactory; _clock = clock ?? TimeProvider.System; }
     public static byte[] DecodeSecret(string secret)
     {
         if (!secret.StartsWith("whsec_", StringComparison.Ordinal)) throw new SwitchboardException("invalid_argument", "Require whsec_ signing secret");
@@ -49,7 +56,7 @@ public sealed class SafeWebhookTransport(IReadOnlySet<string> allowedHosts, Time
     public Uri ValidateUrl(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Port != 443 ||
-            uri.UserInfo.Length > 0 || uri.Fragment.Length > 0 || url.Length > 2048 || !allowedHosts.Contains(uri.IdnHost))
+            uri.UserInfo.Length > 0 || uri.Fragment.Length > 0 || url.Length > 2048 || !_allowedHosts.Contains(uri.IdnHost))
             throw new SwitchboardException("callback_denied", "Callback must use HTTPS on an operator-allowed host");
         return uri;
     }
@@ -69,7 +76,7 @@ public sealed class SafeWebhookTransport(IReadOnlySet<string> allowedHosts, Time
             !(b[0] == 0x20 && b[1] == 0x01 && (b[2] < 2 || b[2] == 0x0d && b[3] == 0xb8)) &&
             !(b[0] == 0x20 && b[1] == 0x02) && !(b[0] == 0x3f && b[1] == 0xff);
     }
-    private HttpClient CreateClient() => new(new SocketsHttpHandler
+    private static HttpClient CreateClient() => new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false, UseProxy = false, UseCookies = false, MaxResponseHeadersLength = 16,
         ConnectTimeout = TimeSpan.FromSeconds(5), PooledConnectionLifetime = TimeSpan.Zero,
@@ -92,12 +99,13 @@ public sealed class SafeWebhookTransport(IReadOnlySet<string> allowedHosts, Time
     }
     public async Task VerifyAsync(string subscriptionId, string url, string secret, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         DecodeSecret(secret); ValidateUrl(url);
         var challenge = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var body = JsonSerializer.Serialize(new { type = "verification", challenge });
         try
         {
-            using var client = CreateClient(); using var request = Request("verify_" + Guid.NewGuid().ToString("N"), subscriptionId, url, body, secret);
+            using var client = _clientFactory(); using var request = Request("verify_" + Guid.NewGuid().ToString("N"), subscriptionId, url, body, secret);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); timeout.CancelAfter(TimeSpan.FromSeconds(10));
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             if (!response.IsSuccessStatusCode) throw new SwitchboardException("challenge_failed", "Callback verification failed");
@@ -105,7 +113,7 @@ public sealed class SafeWebhookTransport(IReadOnlySet<string> allowedHosts, Time
             using var buffer = new MemoryStream(); var bytes = new byte[1024]; int n;
             while ((n = await stream.ReadAsync(bytes, timeout.Token)) > 0) { if (buffer.Length + n > 4096) throw new SwitchboardException("challenge_failed", "Callback response too large"); buffer.Write(bytes, 0, n); }
             using var json = JsonDocument.Parse(buffer.ToArray());
-            var echoed = json.RootElement.TryGetProperty("challenge", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? "" : "";
+            var echoed = json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("challenge", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() ?? "" : "";
             if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(challenge), Encoding.UTF8.GetBytes(echoed)))
                 throw new SwitchboardException("challenge_failed", "Callback challenge mismatch");
         }
@@ -115,10 +123,11 @@ public sealed class SafeWebhookTransport(IReadOnlySet<string> allowedHosts, Time
     }
     public async Task<WebhookOutcome> SendAsync(EventDelivery delivery, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (Encoding.UTF8.GetByteCount(delivery.Body) > 262144) return new(false, false, 413);
         try
         {
-            using var client = CreateClient();
+            using var client = _clientFactory();
             using var request = Request(delivery.Id, delivery.SubscriptionId, delivery.CallbackUrl, delivery.Body, delivery.Secret,
                 delivery.RotationUntil > _clock.GetUtcNow().ToUnixTimeSeconds() ? delivery.PreviousSecret : null);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
