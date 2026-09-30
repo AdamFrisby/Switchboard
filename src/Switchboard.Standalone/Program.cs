@@ -3,8 +3,9 @@ using Switchboard;
 using System.Text.Json;
 
 const string help = """
-Switchboard standalone tools: native Copilot prompt mode and an experimental Codex bridge.
+Switchboard standalone tools: local MCP diagnostics, native Copilot and an experimental Codex bridge.
 
+  dotnet run --project src/Switchboard.Standalone -- mcp --help
   dotnet run --project src/Switchboard.Standalone -- copilot --help
 
   dotnet run --project src/Switchboard.Standalone -- dry-run --project PROJECT --workspace ABSOLUTE_PATH --broker MCP_URL
@@ -21,8 +22,9 @@ See docs/copilot-native.md for native Copilot setup; docs/standalone.md covers t
 try
 {
     if (args.Length == 0 || args is ["help"] or ["--help"]) { Console.WriteLine(help); return; }
+    if (args[0] == "mcp") { Environment.ExitCode = await LocalMcpCommand.RunAsync(args[1..]); return; }
     if (args[0] == "copilot") { Environment.ExitCode = await NativeCopilotCommand.RunAsync(args[1..]); return; }
-    if (args[0] != "dry-run") throw new ArgumentException("Expected dry-run or copilot; see --help");
+    if (args[0] != "dry-run") throw new ArgumentException("Expected mcp, dry-run or copilot; see --help");
     var options = new Dictionary<string, string>(StringComparer.Ordinal);
     for (var i = 1; i < args.Length; i += 2)
     {

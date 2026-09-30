@@ -1,6 +1,6 @@
 # Standalone operator guide
 
-The broker is a headless .NET service with local operator commands. No dashboard or hand-edited policy JSON is required for the normal setup path. It does not launch or grant access to real agents automatically.
+The broker is a headless .NET service with local operator commands. No dashboard or hand-edited policy JSON is required for the normal setup path. It does not launch or grant access to real agents automatically. For a runnable fresh-operator exercise and the local MCP terminal client, start with the [acceptance walkthrough](operator-acceptance.md).
 
 ## 1. Initialize private storage and start the broker
 
@@ -34,7 +34,7 @@ dotnet "$BROKER_DLL" admin "$DB" register \
 
 The variable is read only by this operator command; its name and value are not put in the broker's model tool arguments. The broker stores only a SHA-256 hash and the command prints only session metadata. Do not inherit an operator credential into unrelated agent processes or assume an environment variable hides it from model-accessible shells. A trusted bridge must keep its credential outside that execution context.
 
-For a runner that already has a hash, use `--token-hash SHA256` instead. Choose exactly one credential input. CLI expiry defaults to one hour and is limited to 24 hours; `--expires-at` accepts a future ISO8601 time instead of TTL. Repeating an exact binding is harmless, but a different binding or expiry under the same ID is rejected. An expired, closed or revoked ID cannot be reactivated this way. Use a new approved session and explicit handover.
+For a runner that already has a hash, use `--token-hash SHA256` instead. Choose exactly one credential input. CLI expiry defaults to one hour and is limited to 24 hours; `--expires-at` accepts a future ISO8601 time instead of TTL. Repeating an exact binding is harmless, but a different binding or expiry under the same ID is rejected. For a registration retry, reuse the original fixed `--expires-at` value; rerunning `--ttl-minutes` later computes a different expiry and is not the same request. An expired, closed or revoked ID cannot be reactivated this way. Use a new approved session and explicit handover.
 
 **This command does not prove a Codex conversation owns that session.** A normal shared MCP config can reuse a token across conversations. [Client setup](clients.md) separates generic HTTP transport from the exact-session adapter requirement; real Codex/ChatGPT activation remains a verified pilot step.
 
@@ -45,7 +45,7 @@ dotnet "$BROKER_DLL" admin "$DB" route "$SENDER_SESSION" "$RECIPIENT_SESSION" al
 dotnet "$BROKER_DLL" admin "$DB" routes
 ```
 
-Both endpoints must already be active. Replying requires a separate reverse grant. Same harness, directory or project grants no implicit permission. The agent can call `switchboard_session_info` to discover its own bound ID and only its currently allowed recipients; it cannot register, widen routes or enumerate the entire registry.
+For new sends, both endpoints must already be active. A valid pre-expiry closed sender can also receive an explicit outgoing route for its already accepted work; this does not restore its credential or permit new sends. Replying requires a separate reverse grant. Same harness, directory or project grants no implicit permission. The agent can call `switchboard_session_info` to discover its own bound ID and only its currently allowed recipients; it cannot register, widen routes or enumerate the entire registry.
 
 The database is the control-plane authority. A denied route stays denied after restart:
 

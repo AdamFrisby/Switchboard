@@ -8,9 +8,13 @@ Reviewed against official documentation on **2026-09-30**. Start with the five H
 - Codex HTTP bearer configuration and the C# client APIs below are documented by their maintainers. The official C# SDK 2.2.0 now passes a real loopback discovery and authenticated session-info round-trip in the executable specs. Configuration support is not proof that a real Codex or ChatGPT session has connected to Switchboard.
 - No production endpoint, real session credentials/grants, installed ChatGPT plugin, or real callback has been configured. Real-host interoperability and wake-on-event remain acceptance tests, not shipped guarantees.
 
+## Trusted local terminal client
+
+The [operator walkthrough](operator-acceptance.md) includes a ready-to-run `Switchboard.Standalone mcp` command for info/send/read/ack/status against a local broker. It reads an existing session credential from a named variable, prints JSON, returns nonzero on errors, and never provisions access or starts a model. It is for trusted operator diagnostics, not model-shell identity isolation.
+
 ## GitHub Copilot CLI
 
-The [Copilot acceptance guide](copilot.md) records a real 1.0.89 ACP/MCP two-session test with a deterministic loopback provider. It covers all five broker tools without a provider key or model quota. Generic HTTP setup is available; exact native-terminal lifecycle, forks and resume are not yet supported guarantees.
+The [Copilot acceptance guide](copilot.md) records a real 1.0.89 ACP/MCP two-session test with a deterministic loopback provider. It covers all five broker tools without a provider key or model quota. The [native prompt-mode launcher](copilot-native.md) additionally verifies a fresh exact-session run, normal Close and offline delivery after broker restart. Broader interactive switching, forks and resume remain unsupported.
 
 ## Before a client connects
 

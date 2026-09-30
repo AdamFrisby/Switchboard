@@ -237,6 +237,7 @@ Check(retryCleanup.RevocationConfirmed, "confirmed revocation disposal is idempo
 await a.CloseAsync(); await b.CloseAsync(); await replacement.CloseAsync();
 await app.StopAsync();
 await NativeCopilotCases.RunAsync(Check);
+await LocalMcpCases.RunAsync(Check);
 var nativeArgs = new[] { "--database", "/synthetic/db", "--copilot", "/synthetic/copilot", "--session", Guid.NewGuid().ToString("D"),
     "--project", "synthetic", "--workspace", "/synthetic/workspace", "--broker", "http://127.0.0.1:1/mcp",
     "--token-env", "APPROVED_SESSION_CREDENTIAL", "--prompt", "synthetic" };

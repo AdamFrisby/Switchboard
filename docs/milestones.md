@@ -8,7 +8,7 @@ Independent review found and closed two recovery defects: exhausted handovers co
 
 ## Operator and standalone client slice
 
-The current local Release build passes **249 core specifications and 127 standalone assertions**, with zero warnings/errors. The operator CLI supports database initialization, exact-session registration, route management, normal closure, security revocation, successor handover, queue diagnostics and explicit dead-letter recovery. No hand-edited policy JSON is required. Registry bootstrap is atomic and one-time; a restart preserves current grants and denials.
+The current local Release build passes **249 core specifications and 149 standalone assertions**, with zero warnings/errors. The operator CLI supports database initialization, exact-session registration, route management, normal closure, security revocation, successor handover, queue diagnostics and explicit dead-letter recovery. No hand-edited policy JSON is required. Registry bootstrap is atomic and one-time; a restart preserves current grants and denials.
 
 Recovery preserves message IDs, dedupe, expiry and cumulative attempts. Operators can inspect retained messages by exact ID or page beyond the latest 100 entries. A read-only MCP tool exposes the caller's trusted binding and permitted recipients. The official C# MCP SDK 2.2.0 client passes a real authenticated discovery/session-info round-trip.
 
@@ -48,3 +48,20 @@ Normal success now irreversibly closes the session and preserves accepted outgoi
 Seventy additional core assertions cover old-session-schema migration, close after credential expiry without deadline extension, current route denial, terminal security revocation, retained/fenced inboxes, single-successor handover, restart and concurrent send/close/ack/revoke/handover outcomes. These changes do not add model-facing tools or timed route grants.
 
 The lifecycle review also caught late closure of an already expired active sender restoring outgoing eligibility. The fix records an immutable pre-expiry closure timestamp, rejects late normal Close, keeps expired-predecessor handover inbox-only, and leaves unknown historical closure timestamps fail-closed. Ten regressions cover exact expiry, migration, repeat Close, outgoing route denial and Events eligibility.
+
+## Fresh-operator acceptance
+
+A documented local MCP terminal command now covers info/send/read/ack/status without
+writing a client or hand-editing JSON. It accepts only literal-loopback `/mcp`,
+reads an existing session credential by environment-variable name, bounds input
+files, emits JSON/nonzero errors and does not retry uncertain calls. It provisions
+no access and is not a model-shell identity boundary. Twenty-two focused command
+assertions bring the standalone suite to 149 checks.
+
+The committed `scripts/operator_walkthrough.py` passes 28 real CLI/transport checks:
+fresh init, two exact bindings, intended-direction-only routing, send/dedupe,
+normal Close, abrupt restart and offline delivery, non-leasing diagnostics, route
+repair, successor recovery/fencing, explicit processing ACK, security revocation
+and owned-fixture cleanup. No model/provider or real credentials are required.
+The guide also makes registration retries use a frozen absolute expiry and
+distinguishes closed-sender delivery routes from authority to send new messages.

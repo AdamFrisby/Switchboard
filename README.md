@@ -49,6 +49,10 @@ That harness starts only its own loopback server processes, disables HTTP proxie
 
 The test program provisions only synthetic sessions in generated databases under ignored `artifacts/`. It checks isolation, restart/retry behavior and a real loopback MCP HTTP server. Its callback transport is a fake; it does not connect a real agent, grant persistent access or deliver to an external service.
 
+## Try the operator workflow
+
+After the Release build, run `python3 scripts/operator_walkthrough.py`. The [step-by-step operator acceptance guide](docs/operator-acceptance.md) covers initialization, two exact synthetic sessions, denied/allowed routes, offline delivery, restart, inspection, successor recovery, revocation and cleanup. It uses the committed local MCP terminal client, with no model/provider or pre-existing credentials.
+
 ## Start a local broker
 
 Initialize a database in a trusted operator directory, then start the service. Neither step grants agent access:
@@ -90,6 +94,6 @@ Clients without Events support call the durable inbox tool. An ordinary MCP conn
 - [Dependency review](docs/dependencies.md)
 - [Security policy and deployment gates](SECURITY.md)
 
-Current validation includes 249 core checks, 127 standalone checks (including the native launcher), the 55-assertion process-isolated SDK journey (plus 18 expected error checks), and 14 real Copilot ACP/MCP checks with a fake provider. A separate Tally adapter has completed synthetic wire/recovery tests against the broker; commercial state stays outside this project. The [Codex bridge](docs/standalone.md) is a synthetic protocol component, not a native CLI launcher. The Linux [native Copilot prompt-mode launcher](docs/copilot-native.md) has passed an actual CLI send/exit/broker-restart/later-recipient-read/ACK journey with a deterministic local provider. Interactive/fork/resume behavior, live-model completion and ChatGPT Events wake-up remain separate acceptance gates. CodeyBox, Agnes and JobTrack lifecycle integrations are not implemented.
+Current validation includes 249 core checks, 149 standalone checks (including the native launcher), the 55-assertion process-isolated SDK journey (plus 18 expected error checks), and 14 real Copilot ACP/MCP checks with a fake provider. A separate Tally adapter has completed synthetic wire/recovery tests against the broker; commercial state stays outside this project. The [Codex bridge](docs/standalone.md) is a synthetic protocol component, not a native CLI launcher. The Linux [native Copilot prompt-mode launcher](docs/copilot-native.md) has passed an actual CLI send/exit/broker-restart/later-recipient-read/ACK journey with a deterministic local provider. Interactive/fork/resume behavior, live-model completion and ChatGPT Events wake-up remain separate acceptance gates. CodeyBox, Agnes and JobTrack lifecycle integrations are not implemented.
 
 Hosted CI is not installed because the existing GitHub credential lacks workflow permission. Local build/spec results are the current evidence; an uninstalled workflow is provided in `docs/ci-template.yml`.
