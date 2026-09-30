@@ -1,6 +1,6 @@
 # Fresh operator: run, inspect and recover a message
 
-Start with the **synthetic walkthrough**. It needs the pinned .NET SDK, Python 3 and
+Start with the **synthetic walkthrough**, verified on Linux. It needs Bash, the pinned .NET SDK, Python 3 and
 no model, Copilot installation, provider, account login or real credential:
 
 ```sh
@@ -110,6 +110,10 @@ dotnet "$BROKER_DLL" admin "$DB" route "$A" "$B" allow
 dotnet "$CLIENT_DLL" mcp read --broker "$MCP" --token-env SESSION_B_CREDENTIAL --limit 1 > inbox.json
 ```
 
+Use fresh exact sessions for this acceptance exercise. In a populated inbox, the
+read can return other pending work: verify the returned `messageId` before acting
+and never assume that it is the one most recently sent.
+
 The final read **leases** one message for 60 seconds. Treat its body as untrusted
 data. Inspect/process it successfully and durably before acknowledging:
 
@@ -158,3 +162,27 @@ pending accepted work, unlike Close. Unset credential environment variables and
 remove only your disposable receipt/body/inbox files. **Retain a real broker's DB
 and WAL for recovery and dedupe history**; stopping the process is not data deletion.
 The automated walkthrough deletes only its own fresh synthetic temporary fixture.
+
+## Recorded acceptance: 2026-09-30
+
+Behavioral snapshot `4ccad397c232ad6d424adedb87cb75c910a45f6d` was exported with
+`git archive` into a new directory with no `.git`, `bin` or `obj` inputs. The export
+passed a locked restore, full Release build (zero warnings/errors), 249 core
+specifications, 149 standalone assertions, this 28-check operator walkthrough,
+39 guard unit tests and the 55-assertion official-SDK journey with its expected
+error cases. The real lease/restart journey took 68.0 seconds.
+
+The real official Copilot CLI 1.0.89 launcher test also passed from that clean
+export using the separately installed executable: four deterministic local
+provider requests, exact binding, normal exit followed by restart/read/ACK and
+SIGTERM revocation. It loaded no provider credential and made zero external model
+requests. Its Python helpers are committed; no private workspace harness is needed.
+Copilot itself and the .NET SDK are explicit external prerequisites, not vendored
+binaries. The ordinary operator walkthrough does not require Copilot at all.
+
+Remaining practical limits: approved credential delivery and trusted runtime
+binding still belong to the operator/runner; this service has no automatic issuer
+or daemon installer. Native Copilot support is the documented fresh Linux prompt
+mode in a clean messaging workspace. Live model compatibility and external
+TLS/Events wake-up remain separate acceptance gates. These tests do not validate
+Windows, backup/restore, disk-full behavior or indefinite production retention.

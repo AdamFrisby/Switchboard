@@ -65,3 +65,10 @@ repair, successor recovery/fencing, explicit processing ACK, security revocation
 and owned-fixture cleanup. No model/provider or real credentials are required.
 The guide also makes registration retries use a frozen absolute expiry and
 distinguishes closed-sender delivery routes from authority to send new messages.
+
+The operator slice was rebuilt and rerun from a clean `git archive` of `4ccad39`,
+without workspace-only source or prior build outputs. Locked restore and Release
+build were clean; 249 core, 149 standalone, 28 operator, 39 guard and the complete
+55-assertion SDK journey passed. The actual Copilot launcher journey also passed
+from the export using the explicit optional official executable, with four fake
+provider requests and no external inference. See the [recorded acceptance](operator-acceptance.md#recorded-acceptance-2026-09-30).
