@@ -415,28 +415,30 @@ class TransportTests(unittest.TestCase):
 
 
 class DiagnosticTests(unittest.TestCase):
-    def test_http_status_and_allowlisted_id_without_response_text(self):
+    def test_http_status_without_provider_ids_or_response_text(self):
         body = io.BytesIO(b"PRIVATE_BODY_CANARY")
         error = probe.urllib.error.HTTPError("https://bad.invalid/PRIVATE_URL", 401, "PRIVATE_REASON", {"x-request-id": "req_0123456789abcdef", "Authorization": "PRIVATE_HEADER"}, body)
         value = probe.transport_diagnostic(error, "inference", "open_or_response_headers")
         self.assertEqual(value["category"], "http_rejection")
         self.assertEqual(value["httpStatus"], 401)
-        self.assertEqual(value["requestId"], "req_0123456789abcdef")
+        self.assertNotIn("requestId", value)
         self.assertFalse(value["processingConfirmed"])
         self.assertFalse(value["retryAllowed"])
         self.assertEqual(body.tell(), 0)
         self.assertNotIn("PRIVATE", json.dumps(value))
         body.close()
 
-    def test_even_validly_shaped_request_id_cannot_echo_the_credential(self):
-        credential = "req_0123456789abcdef"
+    def test_realistic_prefixed_key_suffix_echo_is_never_retained(self):
+        suffix = "abcdef0123456789" * 4
+        credential = "sk-or-v1-" + suffix
         opener = Mock()
-        opener.open.side_effect = probe.urllib.error.HTTPError(probe.ORIGIN, 403, "private", {"x-request-id": credential}, None)
+        opener.open.side_effect = probe.urllib.error.HTTPError(probe.ORIGIN, 403, "private", {"x-request-id": "req_" + suffix}, None)
         request = urllib.request.Request(probe.ORIGIN, headers={"Authorization": "Bearer " + credential})
         with self.assertRaises(probe.TransportFailure) as caught:
             probe.fetch(request, 32, 1, opener)
-        self.assertIsNone(caught.exception.diagnostic["requestId"])
+        self.assertNotIn("requestId", caught.exception.diagnostic)
         self.assertNotIn(credential, json.dumps(caught.exception.diagnostic))
+        self.assertNotIn(suffix, json.dumps(caught.exception.diagnostic))
 
     def test_nested_tls_exception_is_typed_not_stringified(self):
         error = probe.urllib.error.URLError(probe.ssl.SSLCertVerificationError(1, "PRIVATE_TLS_REASON"))
@@ -457,8 +459,11 @@ class DiagnosticTests(unittest.TestCase):
             self.assertNotIn("PRIVATE", json.dumps(value))
 
     def test_untrusted_request_id_and_exception_class_are_not_copied(self):
-        for text in ("sk-or-PRIVATE", "https://host/PRIVATE", "req_PRIVATE", "x" * 101):
-            self.assertIsNone(probe.safe_request_id({"x-request-id": text}))
+        for text in ("sk-or-PRIVATE", "https://host/PRIVATE", "req_PRIVATE", "req_" + "a" * 64):
+            error = probe.urllib.error.HTTPError(probe.ORIGIN, 403, "private", {"x-request-id": text}, None)
+            value = probe.transport_diagnostic(error, "inference", "open_or_response_headers")
+            self.assertNotIn("requestId", value)
+            self.assertNotIn(text, json.dumps(value))
         secret_named = type("PRIVATE_CANARY", (Exception,), {})
         value = probe.transport_diagnostic(secret_named("PRIVATE_MESSAGE"), "inference", "read_body")
         self.assertEqual(value["exceptionTypes"], ["OtherTransportError"])

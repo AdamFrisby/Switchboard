@@ -101,19 +101,7 @@ class TransportFailure(Rejected):
         self.diagnostic = diagnostic
 
 
-def safe_request_id(headers):
-    if headers is None:
-        return None
-    # Only recognized opaque ID formats, never arbitrary header text/URLs/tokens.
-    for name in ("x-request-id", "x-openrouter-request-id"):
-        value = headers.get(name)
-        if isinstance(value, str) and len(value) <= 100 and re.fullmatch(
-                r"(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|req_[0-9a-fA-F]{16,64}|gen-[0-9]{6,20}-[A-Za-z0-9]{6,64})", value):
-            return value
-    return None
-
-
-def transport_diagnostic(error, stage, phase, status=None, request_id=None):
+def transport_diagnostic(error, stage, phase, status=None):
     allowed_types = {"HTTPError", "URLError", "SSLError", "SSLCertVerificationError", "gaierror",
                      "TimeoutError", "ConnectionError", "ConnectionRefusedError", "ConnectionResetError",
                      "BrokenPipeError", "OSError", "RemoteDisconnected", "IncompleteRead", "Rejected"}
@@ -129,7 +117,6 @@ def transport_diagnostic(error, stage, phase, status=None, request_id=None):
     http_error = next((e for e in chain if isinstance(e, urllib.error.HTTPError)), None)
     if http_error is not None:
         status = http_error.code if type(http_error.code) is int and 100 <= http_error.code <= 599 else None
-        request_id = safe_request_id(http_error.headers)
         category = "http_rejection"
     elif any(isinstance(e, ssl.SSLCertVerificationError) for e in chain):
         category = "tls_validation_failed"
@@ -151,19 +138,18 @@ def transport_diagnostic(error, stage, phase, status=None, request_id=None):
     return {"stage": stage, "phase": phase, "category": category,
             "exceptionTypes": [type(e).__name__ if type(e).__name__ in allowed_types else "OtherTransportError" for e in chain],
             "errno": numbers[0] if numbers else None, "httpStatus": status,
-            "requestId": request_id, "processingConfirmed": False, "retryAllowed": False}
+            "processingConfirmed": False, "retryAllowed": False}
 
 
 def fetch(request, limit, timeout=30, opener=None):
     # Exactly one open call. No retry, redirect, alternate endpoint or fallback.
     require(0 < timeout <= 30, "transport_timeout_limit")
     stage = "public_catalog" if request.full_url == CATALOG else "inference" if request.full_url == ORIGIN else "synthetic_transport"
-    phase, status, request_id = "open_or_response_headers", None, None
+    phase, status = "open_or_response_headers", None
     try:
         with alarm_timeout(timeout):
             with (opener or https_opener()).open(request, timeout=timeout) as response:
                 status = response.status if type(response.status) is int and 100 <= response.status <= 599 else None
-                request_id = safe_request_id(response.headers)
                 require(status == 200, "upstream_http_status")
                 phase = "read_body"
                 raw = response.read(limit + 1)
@@ -174,13 +160,9 @@ def fetch(request, limit, timeout=30, opener=None):
             raise
         labels = {"redirect_refused", "transport_deadline", "upstream_http_status", "upstream_response_size", "operator_interrupted"}
         code = str(exc) if isinstance(exc, Rejected) and str(exc) in labels else "upstream_transport_failed"
-        diagnostic = transport_diagnostic(exc, stage, phase, status, request_id)
-        authorization = request.get_header("Authorization")
-        if isinstance(authorization, str) and authorization.startswith("Bearer "):
-            credential = authorization[7:]
-            if credential and diagnostic["requestId"] and credential in diagnostic["requestId"]:
-                diagnostic["requestId"] = None
-        raise TransportFailure(code, diagnostic) from None
+        # No provider-controlled identifiers or header values are retained. Even a
+        # plausible request ID could encode an authentication credential's suffix.
+        raise TransportFailure(code, transport_diagnostic(exc, stage, phase, status)) from None
 
 
 def validate_catalog(data):
