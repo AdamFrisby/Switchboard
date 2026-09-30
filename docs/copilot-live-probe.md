@@ -109,3 +109,9 @@ The synthetic suite covers policy mismatch, oversized/duplicate JSON, strict pro
 - [GitHub: using BYOK models in Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/use-byok-models)
 - [GitHub: ACP server and server-level tool filters](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server)
 - [OpenRouter: provider routing and maximum prices](https://openrouter.ai/docs/guides/routing/provider-selection)
+
+## Recorded bounded live attempt: 2026-09-30
+
+The reviewed guard was invoked once after the public-catalogue and keyless checks. It returned `blocked / upstream_transport_failed`; no verifiable inference result or real-model tool action was established. The durable admission exists with `AMBIGUOUS` and retry forbidden. It was retained unchanged, and no retry, alternate model or replacement state directory was used. Raw provider responses and exceptions are deliberately unavailable in the output, so this evidence does not identify whether the upstream processed the request or the precise underlying failure.
+
+The actual Copilot/fake-provider proof and all 29 guard safety checks remain successful. Real OpenRouter inference compatibility remains unverified; a new run must not be inferred safe from this failure. The known usable path is the quota-independent loopback acceptance test, not a claimed completed hosted-model conversation.
