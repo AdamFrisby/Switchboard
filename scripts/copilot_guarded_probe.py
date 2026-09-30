@@ -174,7 +174,13 @@ def fetch(request, limit, timeout=30, opener=None):
             raise
         labels = {"redirect_refused", "transport_deadline", "upstream_http_status", "upstream_response_size", "operator_interrupted"}
         code = str(exc) if isinstance(exc, Rejected) and str(exc) in labels else "upstream_transport_failed"
-        raise TransportFailure(code, transport_diagnostic(exc, stage, phase, status, request_id)) from None
+        diagnostic = transport_diagnostic(exc, stage, phase, status, request_id)
+        authorization = request.get_header("Authorization")
+        if isinstance(authorization, str) and authorization.startswith("Bearer "):
+            credential = authorization[7:]
+            if credential and diagnostic["requestId"] and credential in diagnostic["requestId"]:
+                diagnostic["requestId"] = None
+        raise TransportFailure(code, diagnostic) from None
 
 
 def validate_catalog(data):

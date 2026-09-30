@@ -428,6 +428,16 @@ class DiagnosticTests(unittest.TestCase):
         self.assertNotIn("PRIVATE", json.dumps(value))
         body.close()
 
+    def test_even_validly_shaped_request_id_cannot_echo_the_credential(self):
+        credential = "req_0123456789abcdef"
+        opener = Mock()
+        opener.open.side_effect = probe.urllib.error.HTTPError(probe.ORIGIN, 403, "private", {"x-request-id": credential}, None)
+        request = urllib.request.Request(probe.ORIGIN, headers={"Authorization": "Bearer " + credential})
+        with self.assertRaises(probe.TransportFailure) as caught:
+            probe.fetch(request, 32, 1, opener)
+        self.assertIsNone(caught.exception.diagnostic["requestId"])
+        self.assertNotIn(credential, json.dumps(caught.exception.diagnostic))
+
     def test_nested_tls_exception_is_typed_not_stringified(self):
         error = probe.urllib.error.URLError(probe.ssl.SSLCertVerificationError(1, "PRIVATE_TLS_REASON"))
         value = probe.transport_diagnostic(error, "public_catalog", "open_or_response_headers")
