@@ -33,3 +33,5 @@ Primary references:
 Licenses: this repository is MIT; Microsoft provider/abstractions are MIT, MCP SDK and SQLitePCLRaw are Apache-2.0, and SQLite is public domain. See package license metadata for redistribution obligations. No vendored third-party source is copied into the implementation.
 
 The existing GitHub OAuth credential cannot create workflow files. The first push was rejected for missing workflow scope. No permission expansion was attempted; `docs/ci-template.yml` is a reviewed, uninstalled template. Hosted CI has not run. Install it as `.github/workflows/ci.yml` only after the owner authorizes the required workflow access. Local validation remains the current evidence.
+
+Additional local checks: `dotnet nuget verify --all` passed for the three direct packages and native SQLite 3.53.4. The loaded Linux x64 SQLite binary reports version 3.53.4 (source ID `2026-07-24 19:02:57 bf7c7f30031888f4e796e429ab3978879485813aaca6f641c7b33e4e09459bcc`). Signature verification establishes signed package integrity/provenance; it is not a source-code security audit.

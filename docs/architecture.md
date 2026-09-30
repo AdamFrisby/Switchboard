@@ -20,9 +20,9 @@ The broker cannot atomically commit an agent's remote side effect alongside an a
 
 ## Event states
 
-`pending -> leased -> received` is transport delivery only. Transient failures return to pending with exponential backoff (maximum 300 seconds); there are at most eight attempts. Permanent failures or exhaustion become `dead`. `410` also disables the subscription; `413` is not retried. The event ID and body remain unchanged across retries, while each HTTP attempt gets a fresh signing timestamp and signature.
+`pending -> leased -> received` is transport delivery only. Transient failures return to pending with exponential backoff (maximum 300 seconds); there are at most eight attempts. Permanent failures or exhaustion become `dead`. `410` also disables the subscription only if its revision still matches the claimed delivery; `413` is not retried. The event ID and body remain unchanged across retries, while each HTTP attempt gets a fresh signing timestamp and signature.
 
-A lease survives process loss, and completion is fenced by its receipt. Before dispatch, subscriptions, sender and recipient sessions, message TTL and exact routing are rechecked. Revoked/unsubscribed/expired work is cancelled. An HTTP request already in flight cannot be unsent; recipients must still use the authenticated inbox/ack path and apply their own permission checks. Callback events contain IDs only, not message text.
+A lease survives process loss, and completion is fenced by its receipt. Each successful subscription refresh increments a persisted revision so an older in-flight 410 cannot revoke newer subscription state. Before dispatch, subscriptions, sender and recipient sessions, message TTL and exact routing are rechecked. Revoked/unsubscribed/expired work is cancelled. An HTTP request already in flight cannot be unsent; recipients must still use the authenticated inbox/ack path and apply their own permission checks. Callback events contain IDs only, not message text.
 
 ## Bounds
 

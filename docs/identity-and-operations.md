@@ -38,7 +38,7 @@ dotnet run --project src/Switchboard -- admin /operator-owned/switchboard.db rou
 dotnet run --project src/Switchboard -- admin /operator-owned/switchboard.db handover previous-session successor-session
 ```
 
-Handover is an explicit operator decision. The successor must already be provisioned to the same project and workspace. Pending/live-leased incoming messages move to it, previous receipts are invalidated and the predecessor is revoked. Routes and callback subscriptions are not inherited. The successor needs its own explicit grants and any new callback subscription. Messages already processed, expired, dead or revoked are not reactivated. Revoke first only when cancelling old work is intended; cancelled messages are not automatically resurrected by later handover.
+Handover is an explicit operator decision. The successor must already be provisioned to the same project and workspace. Pending/live-leased incoming messages move to it, previous receipts are invalidated and the predecessor is revoked. Processing attempt budgets are preserved; a transferred message whose budget is exhausted becomes dead rather than silently receiving more attempts. Routes and callback subscriptions are not inherited. The successor needs its own explicit grants and any new callback subscription. Messages already processed, expired, dead or revoked are not reactivated. Revoke first only when cancelling old work is intended; cancelled messages are not automatically resurrected by later handover.
 
 ## Hosting
 

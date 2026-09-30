@@ -7,15 +7,17 @@ public sealed record Subscription(string Id, string Owner, string CallbackUrl, s
     string? PreviousSecret, long RotationUntil, long ExpiresAt);
 public sealed record EventDelivery(string Id, string SubscriptionId, string Owner, string MessageId,
     string CallbackUrl, string Secret, string? PreviousSecret, long RotationUntil, string Body,
-    string LeaseReceipt, int Attempts);
+    string LeaseReceipt, int Attempts, long SubscriptionRevision);
 
 public sealed partial class QueueStore
 {
-    private static void InitializeEvents(SqliteConnection db) => Run(db, null, """
+    private static void InitializeEvents(SqliteConnection db)
+    {
+        Run(db, null, """
         CREATE TABLE IF NOT EXISTS subscriptions(
           id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES sessions(id), callback_url TEXT NOT NULL,
           secret TEXT NOT NULL, previous_secret TEXT, rotation_until INTEGER NOT NULL DEFAULT 0,
-          expires_at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1);
+          expires_at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, revision INTEGER NOT NULL DEFAULT 1);
         CREATE TABLE IF NOT EXISTS outbox(
           id TEXT PRIMARY KEY, subscription_id TEXT NOT NULL REFERENCES subscriptions(id),
           message_id TEXT NOT NULL REFERENCES messages(id), body TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending',
@@ -23,6 +25,14 @@ public sealed partial class QueueStore
           lease_until INTEGER, last_status INTEGER, UNIQUE(subscription_id,message_id));
         CREATE INDEX IF NOT EXISTS due_events ON outbox(state,next_attempt);
         """);
+        // Additive migration from the first prototype, serialized across simultaneous process starts.
+        using var tx = db.BeginTransaction(deferred: false);
+        var hasRevision = false;
+        using (var cmd = Command(db, tx, "PRAGMA table_info(subscriptions)"))
+        using (var reader = cmd.ExecuteReader()) while (reader.Read()) hasRevision |= reader.GetString(1) == "revision";
+        if (!hasRevision) Run(db, tx, "ALTER TABLE subscriptions ADD COLUMN revision INTEGER NOT NULL DEFAULT 1");
+        tx.Commit();
+    }
     public static string SubscriptionId(string owner, string callbackUrl) =>
         "sub_" + Hash(JsonSerializer.Serialize(new { owner, callbackUrl, name = "inbox.message_available" }));
     public string SaveVerifiedSubscription(string owner, string url, string secret, long expiresAt, SecretProtector protector)
@@ -49,7 +59,7 @@ public sealed partial class QueueStore
             INSERT INTO subscriptions(id,owner,callback_url,secret,previous_secret,rotation_until,expires_at)
             VALUES($id,$o,$url,$secret,$previous,$rotation,$expires)
             ON CONFLICT(id) DO UPDATE SET secret=excluded.secret,previous_secret=excluded.previous_secret,
-            rotation_until=excluded.rotation_until,expires_at=excluded.expires_at,active=1
+            rotation_until=excluded.rotation_until,expires_at=excluded.expires_at,active=1,revision=subscriptions.revision+1
             """, ("$id", id), ("$o", owner), ("$url", url), ("$secret", protector.Protect(secret, id)), ("$previous", previous), ("$rotation", rotationUntil), ("$expires", expiresAt));
         Audit(db, tx, "subscription.verified", id, owner); tx.Commit(); return id;
     }
@@ -89,7 +99,7 @@ public sealed partial class QueueStore
             """, ("$now", Now));
         EventDelivery? delivery = null;
         using (var cmd = Command(db, tx, """
-            SELECT o.id,s.id,s.owner,o.message_id,s.callback_url,s.secret,s.previous_secret,s.rotation_until,o.body,o.attempts
+            SELECT o.id,s.id,s.owner,o.message_id,s.callback_url,s.secret,s.previous_secret,s.rotation_until,o.body,o.attempts,s.revision
             FROM outbox o JOIN subscriptions s ON s.id=o.subscription_id JOIN messages m ON m.id=o.message_id
             WHERE ((o.state='pending' AND o.next_attempt<=$now) OR (o.state='leased' AND o.lease_until<=$now))
             AND o.attempts<8 AND m.recipient=s.owner ORDER BY o.next_attempt,o.id LIMIT 1
@@ -99,7 +109,7 @@ public sealed partial class QueueStore
             var sub = reader.GetString(1);
             delivery = new(reader.GetString(0), sub, reader.GetString(2), reader.GetString(3), reader.GetString(4),
                 protector.Unprotect(reader.GetString(5), sub), reader.IsDBNull(6) ? null : protector.Unprotect(reader.GetString(6), sub),
-                reader.GetInt64(7), reader.GetString(8), Guid.NewGuid().ToString("N"), reader.GetInt32(9) + 1);
+                reader.GetInt64(7), reader.GetString(8), Guid.NewGuid().ToString("N"), reader.GetInt32(9) + 1, reader.GetInt64(10));
         }
         if (delivery is not null) Run(db, tx, "UPDATE outbox SET state='leased',attempts=attempts+1,lease_receipt=$lease,lease_until=$until WHERE id=$id", ("$lease", delivery.LeaseReceipt), ("$until", Now + 30), ("$id", delivery.Id));
         tx.Commit(); return delivery;
@@ -112,7 +122,7 @@ public sealed partial class QueueStore
         var state = outcome.Accepted ? "received" : outcome.Retryable && delivery.Attempts < 8 ? "pending" : "dead";
         Run(db, tx, "UPDATE outbox SET state=$state,next_attempt=$next,last_status=$status,lease_receipt=NULL WHERE id=$id", ("$state", state),
             ("$next", Now + Math.Min(300, 1 << delivery.Attempts)), ("$status", outcome.Status), ("$id", delivery.Id));
-        if (outcome.Status == 410) Run(db, tx, "UPDATE subscriptions SET active=0 WHERE id=$id", ("$id", delivery.SubscriptionId));
+        if (outcome.Status == 410) Run(db, tx, "UPDATE subscriptions SET active=0 WHERE id=$id AND revision=$revision", ("$id", delivery.SubscriptionId), ("$revision", delivery.SubscriptionRevision));
         Audit(db, tx, "event." + state, delivery.Id, $"status={outcome.Status}; attempt={delivery.Attempts}"); tx.Commit();
     }
     public string EventState(string eventId)

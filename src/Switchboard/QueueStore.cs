@@ -131,13 +131,13 @@ public sealed partial class QueueStore
         Active(db, tx, successor);
         if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions a JOIN sessions b ON a.project=b.project AND a.workspace=b.workspace WHERE a.id=$a AND b.id=$b", ("$a", previous), ("$b", successor)) != 1)
             throw new SwitchboardException("invalid_handover", "Successor must be explicitly bound to the same project and workspace");
-        var moved = Run(db, tx, "UPDATE messages SET recipient=$b,state='pending',lease_receipt=NULL,lease_until=NULL WHERE recipient=$a AND state IN ('pending','leased') AND expires_at>$now", ("$a", previous), ("$b", successor), ("$now", Now));
+        var moved = Run(db, tx, "UPDATE messages SET recipient=$b,state=CASE WHEN attempts>=$max THEN 'dead' ELSE 'pending' END,lease_receipt=NULL,lease_until=NULL WHERE recipient=$a AND state IN ('pending','leased') AND expires_at>$now", ("$a", previous), ("$b", successor), ("$now", Now), ("$max", _limits.MaxProcessingAttempts));
         RevokeCore(db, tx, previous);
         Audit(db, tx, "session.handover", previous, $"{successor}; moved={moved}; routes not inherited"); tx.Commit(); return moved;
     }
     private void Expire(SqliteConnection db, SqliteTransaction tx)
     {
-        Run(db, tx, "UPDATE messages SET state='expired',lease_receipt=NULL WHERE expires_at<=$now AND state IN ('pending','leased'); UPDATE messages SET state='dead',lease_receipt=NULL WHERE state='leased' AND lease_until<=$now AND attempts>=$max;", ("$now", Now), ("$max", _limits.MaxProcessingAttempts));
+        Run(db, tx, "UPDATE messages SET state='expired',lease_receipt=NULL WHERE expires_at<=$now AND state IN ('pending','leased'); UPDATE messages SET state='dead',lease_receipt=NULL WHERE attempts>=$max AND (state='pending' OR (state='leased' AND lease_until<=$now));", ("$now", Now), ("$max", _limits.MaxProcessingAttempts));
     }
     public SendReceipt Send(string sender, SendRequest request)
     {

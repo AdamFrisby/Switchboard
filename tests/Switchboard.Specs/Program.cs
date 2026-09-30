@@ -55,6 +55,12 @@ Denied(() => store.Handover("b2", "other-project"), "invalid_handover", "cross-p
 store.Revoke("a"); Check(store.ReadInbox("b2").Count == 0, "revocation blocks outstanding messages");
 Denied(() => store.Acknowledge("b2", held.MessageId, transferred.LeaseReceipt), "unauthorized", "revocation checked again at processing ack");
 
+var exhausted = Fresh("exhausted-handover", new(MaxProcessingAttempts: 1));
+foreach (var id in new[] { "a", "b", "b2" }) exhausted.RegisterSession(Binding(id));
+exhausted.SetRoute("a", "b", true); exhausted.SetRoute("a", "b2", true);
+var exhaustedMessage = exhausted.Send("a", new("b", "last-attempt", "last attempt")); exhausted.ReadInbox("b");
+Check(exhausted.Handover("b", "b2") == 1 && exhausted.ReadInbox("b2").Count == 0 && exhausted.Status("a", exhaustedMessage.MessageId).State == "dead", "handover preserves attempt budget and dead-letters exhausted work");
+
 var race = Fresh("race"); race.RegisterSession(Binding("a")); race.RegisterSession(Binding("b")); race.SetRoute("a", "b", true);
 var results = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => Task.Run(() => race.Send("a", new("b", "same", "concurrent")))));
 Check(results.Select(x => x.MessageId).Distinct().Count() == 1 && results.Count(x => !x.Duplicate) == 1, "concurrent duplicate sends create exactly one queue row");
@@ -108,6 +114,32 @@ events.Send("a", new("b", "gone", "no wake")); Check(events.ClaimEvent(protector
 events.SaveVerifiedSubscription("b", "https://callbacks.example.com/inbox", secret, clock.GetUtcNow().AddHours(1).ToUnixTimeSeconds(), protector);
 events.Send("a", new("b", "revocation", "no wake")); events.SetRoute("a", "b", false);
 Check(events.ClaimEvent(protector) is null, "routing revocation cancels queued webhook dispatch");
+var refreshed = Fresh("refresh-race"); refreshed.RegisterSession(Binding("a")); refreshed.RegisterSession(Binding("b")); refreshed.SetRoute("a", "b", true);
+var callback = "https://callbacks.example.com/refresh";
+refreshed.SaveVerifiedSubscription("b", callback, secret, clock.GetUtcNow().AddHours(1).ToUnixTimeSeconds(), protector);
+refreshed.Send("a", new("b", "before-refresh", "old attempt")); var oldDelivery = refreshed.ClaimEvent(protector)!;
+refreshed.SaveVerifiedSubscription("b", callback, rotatedSecret, clock.GetUtcNow().AddHours(1).ToUnixTimeSeconds(), protector);
+refreshed.CompleteEvent(oldDelivery, new(false, false, 410));
+refreshed.Send("a", new("b", "after-refresh", "new attempt")); var currentDelivery = refreshed.ClaimEvent(protector);
+Check(currentDelivery is not null && currentDelivery.SubscriptionRevision > oldDelivery.SubscriptionRevision, "old in-flight 410 cannot revoke a refreshed subscription");
+refreshed.CompleteEvent(currentDelivery!, new(false, false, 410)); refreshed.Send("a", new("b", "after-current-410", "no wake"));
+Check(refreshed.ClaimEvent(protector) is null, "current-revision 410 still disables its subscription");
+
+var legacy = Fresh("legacy-subscription"); legacy.RegisterSession(Binding("a")); legacy.RegisterSession(Binding("b")); legacy.SetRoute("a", "b", true);
+legacy.SaveVerifiedSubscription("b", callback, secret, clock.GetUtcNow().AddHours(1).ToUnixTimeSeconds(), protector);
+legacy.Send("a", new("b", "migration", "pre-migration message"));
+using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(root, "legacy-subscription.db")}"))
+{
+    db.Open(); using var command = db.CreateCommand(); command.CommandText = "ALTER TABLE subscriptions DROP COLUMN revision"; command.ExecuteNonQuery();
+}
+legacy = Fresh("legacy-subscription"); var migratedDelivery = legacy.ClaimEvent(protector)!;
+Check(migratedDelivery.SubscriptionRevision == 1 && migratedDelivery.Secret == secret, "additive migration preserves old subscriptions and durable outbox");
+clock.Advance(TimeSpan.FromSeconds(31)); legacy = Fresh("legacy-subscription"); var reclaimedDelivery = legacy.ClaimEvent(protector)!;
+legacy.CompleteEvent(migratedDelivery, new(true, false, 202));
+Check(legacy.EventState(reclaimedDelivery.Id) == "leased", "old event lease cannot complete a reclaimed attempt after restart");
+legacy.CompleteEvent(reclaimedDelivery, new(true, false, 202));
+Check(legacy.EventState(reclaimedDelivery.Id) == "received", "current recovered event lease completes successfully");
+
 var cipher = protector.Protect(secret, "purpose-a");
 try { protector.Unprotect(cipher, "purpose-b"); throw new Exception("Purpose binding failed"); } catch (CryptographicException) { Check(true, "encrypted callback secret bound to subscription identity"); }
 var expectedSignature = "v1," + Convert.ToBase64String(HMACSHA256.HashData(Convert.FromBase64String(secret[6..]), Encoding.UTF8.GetBytes("event.123.{\"a\":1}")));
