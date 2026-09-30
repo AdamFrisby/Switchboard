@@ -51,7 +51,8 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(output["provider"], probe.PROVIDER)
         self.assertFalse(output["provider"]["allow_fallbacks"])
         self.assertTrue(output["provider"]["require_parameters"])
-        self.assertFalse(output["parallel_tool_calls"])
+        self.assertNotIn("parallel_tool_calls", output)
+        self.assertNotIn("stream_options", output)
         self.assertEqual(output["tool_choice"]["function"]["name"], probe.TOOL)
         self.assertNotIn("LOCAL_ONLY_CANARY", json.dumps(output))
         self.assertEqual(output["messages"][-1]["content"], probe.PROMPT)
@@ -75,6 +76,20 @@ class PolicyTests(unittest.TestCase):
         self.assertNotIn("$schema", outgoing["parameters"])
         self.assertFalse(outgoing["parameters"]["additionalProperties"])
         self.assertEqual(outgoing["parameters"]["properties"], {})
+
+    def test_public_metadata_does_not_require_unsupported_optional_parameters(self):
+        catalog = {"data": [{"id": probe.MODEL, "supported_parameters": ["tools", "tool_choice", "max_tokens"], "pricing": {"prompt": "0", "completion": "0"}}]}
+        probe.validate_catalog(catalog)
+        prepared = self.prepare()
+        # This matches the observed public parameter set. Optional knobs must not
+        # make require_parameters routing reject an otherwise eligible endpoint.
+        self.assertNotIn("parallel_tool_calls", prepared)
+        self.assertNotIn("stream_options", prepared)
+        self.assertTrue(prepared["provider"]["require_parameters"])
+        for required in ("tools", "tool_choice", "max_tokens"):
+            changed = copy.deepcopy(catalog)
+            changed["data"][0]["supported_parameters"].remove(required)
+            with self.assertRaises(probe.Rejected): probe.validate_catalog(changed)
 
     def test_wrong_model_prompt_tools_rejected(self):
         changes = [

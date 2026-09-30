@@ -256,7 +256,7 @@ class Policy:
         require(len(users) == 1 and exact_synthetic_prompt(user_text(users[0])), "fixed_synthetic_prompt_required")
         # Reconstruct rather than forwarding CLI context/paths/metadata. No real data
         # or system context can leave via this guard, even if discovery changes.
-        return encoded({"model": MODEL, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": PROMPT}], "tools": [{"type": "function", "function": {"name": self.tool["function"]["name"], "description": DESCRIPTION, "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": False}}}], "tool_choice": {"type": "function", "function": {"name": self.tool["function"]["name"]}}, "parallel_tool_calls": False, "stream": True, "stream_options": {"include_usage": True}, "max_tokens": 128, "provider": copy.deepcopy(PROVIDER)})
+        return encoded({"model": MODEL, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": PROMPT}], "tools": [{"type": "function", "function": {"name": self.tool["function"]["name"], "description": DESCRIPTION, "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": False}}}], "tool_choice": {"type": "function", "function": {"name": self.tool["function"]["name"]}}, "stream": True, "max_tokens": 128, "provider": copy.deepcopy(PROVIDER)})
 
 
 class Admission:

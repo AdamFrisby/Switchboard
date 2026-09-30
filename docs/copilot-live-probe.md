@@ -13,7 +13,7 @@ No live inference was performed while implementing this harness. Its default mod
 - Read-only synthetic principal: `synthetic-probe`, project `synthetic-project`, no routes or recipients
 - Incoming request limit: 256 KiB; buffered upstream response limit: 512 KiB
 - Output limit: 128 tokens
-- Forced `tool_choice` naming the discovered session-info function and `parallel_tool_calls=false`
+- Forced `tool_choice` naming the discovered session-info function; exactly one empty-argument call is enforced by the local response validator
 - Fixed provider requirements: `max_price={prompt:0,completion:0,request:0}`, `allow_fallbacks=false`, `require_parameters=true`
 - No model lists, router/fallback options, plugins, arbitrary metadata or alternate origin
 - Verified TLS, all redirects refused, no automatic retry
@@ -133,3 +133,7 @@ After reviewing the structured-diagnostic changes, one separately recorded read-
 The original and diagnostic admissions both remain `AMBIGUOUS` and forbid automatic retry. Neither record was reset, replaced or reused. No additional completion was made after this diagnostic result. A credential-free endpoint metadata lookup listed one zero-price ModelRun endpoint with status `-2`; its parameter list included tools/tool_choice but omitted parallel_tool_calls. Those are possible eligibility constraints, not a confirmed explanation of the 404; the status value's meaning was not established from authoritative documentation.
 
 Real-provider inference remains unverified. Native Copilot lifecycle and normal-terminal support are separate from both this provider diagnostic and the passing ACP/MCP loopback tests.
+
+## Future request eligibility
+
+The minimal envelope no longer sends optional `parallel_tool_calls` or usage-stream options. The public parameter list did not advertise the former, and it is unnecessary because the response validator already refuses anything other than one call to the permitted function with empty arguments. `require_parameters=true`, the exact model, zero price caps and disabled fallback remain unchanged. Public-metadata regressions require every emitted model-control parameter (`tools`, `tool_choice`, `max_tokens`) before admission. This is a compatibility correction for future authorized tests, not proof that it caused the observed 404; neither admitted run was repeated.
