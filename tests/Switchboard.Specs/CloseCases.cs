@@ -27,16 +27,49 @@ internal static class ClosureCases
         }
         var migrated=new QueueStore(legacyPath,clock); migrated.RegisterSession(Binding("legacy")); migrated.CloseSession("legacy");
         check(new QueueStore(legacyPath,clock).ListSessions().Single().Status=="closed","legacy session schema migrates atomically and closed state survives reopen");
+        var (expired,expiredPath)=Fresh("expired-authority");
+        var expiredProtector=new SecretProtector(Enumerable.Repeat((byte)3,32).ToArray());
+        expired.SaveVerifiedSubscription("b","https://callbacks.example.com/expired", "whsec_"+Convert.ToBase64String(Enumerable.Repeat((byte)4,32).ToArray()),
+            clock.GetUtcNow().AddMinutes(30).ToUnixTimeSeconds(),expiredProtector);
+        var unavailableOutgoing=expired.Send("a",new("b","expired-outgoing","must not revive",TtlSeconds:600));
+        var recoverableIncoming=expired.Send("b",new("a","expired-incoming","explicit inbox recovery",TtlSeconds:600));
+        clock.Advance(TimeSpan.FromSeconds(10));
+        check(expired.ReadInbox("b").Count==0,"expired active sender's accepted outgoing work is unavailable before closure");
+        Denied(()=>expired.CloseSession("a"),"session_expired","normal Close cannot restore an already expired sender's outgoing authority");
+        check(expired.ListSessions().Single(s=>s.Id=="a").Status=="expired","rejected late closure leaves expired authority unchanged");
+        check(expired.Handover("a","c")==1,"explicit expired-predecessor handover can recover only eligible incoming work");
+        expired.SetRoute("b","c",true);
+        check(expired.ReadInbox("c").Single().MessageId==recoverableIncoming.MessageId,"expired predecessor's inbox is recoverable by a same-binding successor");
+        expired.CloseSession("a"); expired=new QueueStore(expiredPath,clock);
+        var expiredSession=expired.ListSessions().Single(s=>s.Id=="a");
+        check(expiredSession.ClosedAt>=expiredSession.ExpiresAt && expired.ReadInbox("b").Count==0 &&
+            expired.InspectMessages(messageId:unavailableOutgoing.MessageId).Single().BlockedBy=="sender_unavailable",
+            "late inbox-only close stays ineligible for outgoing delivery across retry and restart");
+        Denied(()=>expired.SetRoute("a","b",true),"unauthorized","operator route grant cannot revive a late-closed sender");
+        check(expired.ClaimEvent(expiredProtector) is null,"inbox-only expired handover cannot revive queued outgoing Events callbacks");
+
+        var (unproven,unprovenPath)=Fresh("unproven-closure");
+        unproven.Send("a",new("b","historical","no authorization timestamp")); unproven.CloseSession("a");
+        using(var oldDb=new SqliteConnection(new SqliteConnectionStringBuilder { DataSource=unprovenPath }.ToString()))
+        {
+            oldDb.Open(); using var command=oldDb.CreateCommand(); command.CommandText="ALTER TABLE sessions DROP COLUMN closed_at"; command.ExecuteNonQuery();
+        }
+        unproven=new QueueStore(unprovenPath,clock);
+        check(unproven.ListSessions().Single(s=>s.Id=="a").ClosedAt is null && unproven.ReadInbox("b").Count==0,
+            "migration never invents historical authorization for an unproven closed row");
         var (store,path) = Fresh("durable");
         var sent = store.Send("a", new("b","accepted","survive normal exit", TtlSeconds: 60));
         var before = store.InspectMessages(messageId:sent.MessageId,includeBody:true).Single();
         store.CloseSession("a"); store.CloseSession("a");
+        var closedAt=store.ListSessions().Single(s=>s.Id=="a").ClosedAt;
         check(store.ListSessions().Single(s=>s.Id=="a").Status=="closed", "normal close is irreversible and idempotent");
         Denied(()=>store.Authenticate(Token("a")),"unauthorized","closed credential cannot authenticate");
         Denied(()=>store.Send("a",new("b","new","forbidden")),"unauthorized","already authenticated in-flight sender cannot send after close");
         Denied(()=>store.Send("b",new("a","closed-target","forbidden")),"unauthorized","closed target cannot receive new accepted work");
         Denied(()=>store.ReadInbox("a"),"unauthorized","closed session cannot read its retained inbox");
         clock.Advance(TimeSpan.FromSeconds(11)); store = new QueueStore(path,clock);
+        store.CloseSession("a");
+        check(store.ListSessions().Single(s=>s.Id=="a").ClosedAt==closedAt,"repeat Close after credential expiry cannot rewrite the pre-expiry authorization timestamp");
         var delivered = store.ReadInbox("b").Single(); store.Acknowledge("b",delivered.MessageId,delivered.LeaseReceipt);
         var after = store.InspectMessages(messageId:sent.MessageId,includeBody:true).Single();
         check(after.State=="processed" && after.Sender=="a" && after.Body==before.Body && after.ExpiresAt==before.ExpiresAt,

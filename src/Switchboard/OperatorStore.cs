@@ -2,7 +2,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Switchboard;
 
-public sealed record SessionView(string Id, string Harness, string Project, string Workspace, long ExpiresAt, string Status, string? SuccessorId = null);
+public sealed record SessionView(string Id, string Harness, string Project, string Workspace, long ExpiresAt, string Status, string? SuccessorId = null, long? ClosedAt = null);
 public sealed record RouteView(string Sender, string Recipient);
 public sealed record MessageView(string MessageId, string Sender, string Recipient, string OriginalRecipient,
     string State, int DeliveryAttempts, int CurrentBudgetAttempts, long CreatedAt, long ExpiresAt,
@@ -38,11 +38,11 @@ public sealed partial class QueueStore
 
     public IReadOnlyList<SessionView> ListSessions()
     {
-        using var db = Open(); using var command = Command(db, null, "SELECT id,harness,project,workspace,expires_at,revoked,closed,successor_id FROM sessions ORDER BY project,id");
+        using var db = Open(); using var command = Command(db, null, "SELECT id,harness,project,workspace,expires_at,revoked,closed,successor_id,closed_at FROM sessions ORDER BY project,id");
         using var reader = command.ExecuteReader(); var sessions = new List<SessionView>();
         while (reader.Read()) sessions.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetInt64(4),
             reader.GetInt32(5) == 1 ? "revoked" : reader.GetInt32(6) == 1 ? "closed" : reader.GetInt64(4) <= Now ? "expired" : "active",
-            reader.IsDBNull(7) ? null : reader.GetString(7)));
+            reader.IsDBNull(7) ? null : reader.GetString(7), reader.IsDBNull(8) ? null : reader.GetInt64(8)));
         return sessions;
     }
     public IReadOnlyList<RouteView> ListRoutes()
@@ -69,7 +69,7 @@ public sealed partial class QueueStore
         using var command = Command(db, tx, """
             SELECT m.id,m.sender,m.recipient,m.original_recipient,m.state,m.delivery_attempts,m.attempts,m.created_at,m.expires_at,m.conversation_id,
               CASE WHEN m.state NOT IN ('pending','leased','dead') THEN NULL
-                WHEN s.revoked=1 OR (s.closed=0 AND s.expires_at<=$now) THEN 'sender_unavailable'
+                WHEN s.revoked=1 OR (s.closed=0 AND s.expires_at<=$now) OR (s.closed=1 AND (s.closed_at IS NULL OR s.closed_at>=s.expires_at)) THEN 'sender_unavailable'
                 WHEN d.revoked=1 OR d.closed=1 OR d.expires_at<=$now THEN 'recipient_unavailable'
                 WHEN r.sender IS NULL THEN 'route_denied' ELSE NULL END,
               CASE WHEN $body=1 THEN m.body ELSE NULL END

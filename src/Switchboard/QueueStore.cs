@@ -35,7 +35,7 @@ public sealed partial class QueueStore
             CREATE TABLE IF NOT EXISTS sessions(
               id TEXT PRIMARY KEY, harness TEXT NOT NULL, project TEXT NOT NULL, workspace TEXT NOT NULL,
               token_hash TEXT NOT NULL UNIQUE, expires_at INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0,
-              closed INTEGER NOT NULL DEFAULT 0, successor_id TEXT REFERENCES sessions(id));
+              closed INTEGER NOT NULL DEFAULT 0, successor_id TEXT REFERENCES sessions(id), closed_at INTEGER);
             CREATE TABLE IF NOT EXISTS routes(
               sender TEXT NOT NULL REFERENCES sessions(id), recipient TEXT NOT NULL REFERENCES sessions(id),
               PRIMARY KEY(sender,recipient));
@@ -65,6 +65,7 @@ public sealed partial class QueueStore
         using (var reader = cmd.ExecuteReader()) while (reader.Read()) sessionColumns.Add(reader.GetString(1));
         if (!sessionColumns.Contains("closed")) Run(db, migration, "ALTER TABLE sessions ADD COLUMN closed INTEGER NOT NULL DEFAULT 0");
         if (!sessionColumns.Contains("successor_id")) Run(db, migration, "ALTER TABLE sessions ADD COLUMN successor_id TEXT REFERENCES sessions(id)");
+        if (!sessionColumns.Contains("closed_at")) Run(db, migration, "ALTER TABLE sessions ADD COLUMN closed_at INTEGER");
         migration.Commit();
     }
     private SqliteConnection Open()
@@ -101,7 +102,7 @@ public sealed partial class QueueStore
     {
         // Closing disables the credential, not an already accepted message's separate deadline.
         // Explicit security revocation always wins. This is never used to authorize new Send.
-        if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE id=$id AND revoked=0 AND (closed=1 OR expires_at>$now)",
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE id=$id AND revoked=0 AND ((closed=1 AND closed_at<expires_at) OR (closed=0 AND expires_at>$now))",
             ("$id", sender), ("$now", Now)) != 1)
             throw new SwitchboardException("unauthorized", "Accepted message sender is unavailable or revoked");
     }
@@ -179,12 +180,18 @@ public sealed partial class QueueStore
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
         CloseCore(db, tx, session); tx.Commit();
     }
-    private void CloseCore(SqliteConnection db, SqliteTransaction tx, string session)
+    private void CloseCore(SqliteConnection db, SqliteTransaction tx, string session, bool inboxOnlyRecovery = false)
     {
         if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE id=$id", ("$id", session)) != 1)
             throw new SwitchboardException("not_found", "Unknown session");
+        // Capture the authority decision once under the write transaction. Closing an already
+        // expired active sender must not revive its accepted outgoing messages. Explicit handover
+        // may close it for inbox recovery, but that late timestamp never qualifies outgoing work.
+        var closedAt = Now;
+        if (!inboxOnlyRecovery && Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE id=$id AND revoked=0 AND closed=0 AND expires_at<=$now", ("$id", session), ("$now", closedAt)) != 0)
+            throw new SwitchboardException("session_expired", "Session expired before normal closure; use explicit handover only to recover its eligible inbox. Outgoing authority cannot be restored.");
         // A late successful process exit cannot clear revocation or restore cancelled rows/routes.
-        if (Run(db, tx, "UPDATE sessions SET closed=1 WHERE id=$id AND revoked=0 AND closed=0", ("$id", session)) == 0) return;
+        if (Run(db, tx, "UPDATE sessions SET closed=1,closed_at=$at WHERE id=$id AND revoked=0 AND closed=0", ("$id", session), ("$at", closedAt)) == 0) return;
         Run(db, tx, """
             DELETE FROM routes WHERE recipient=$id;
             UPDATE subscriptions SET active=0 WHERE owner=$id;
@@ -210,7 +217,7 @@ public sealed partial class QueueStore
         if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions a JOIN sessions b ON a.project=b.project AND a.workspace=b.workspace WHERE a.id=$a AND b.id=$b", ("$a", previous), ("$b", successor)) != 1)
             throw new SwitchboardException("invalid_handover", "Successor must be explicitly bound to the same project and workspace");
         var moved = Run(db, tx, "UPDATE messages SET recipient=$b,state=CASE WHEN attempts>=$max THEN 'dead' ELSE 'pending' END,lease_receipt=NULL,lease_until=NULL WHERE recipient=$a AND state IN ('pending','leased') AND expires_at>$now", ("$a", previous), ("$b", successor), ("$now", Now), ("$max", _limits.MaxProcessingAttempts));
-        CloseCore(db, tx, previous);
+        CloseCore(db, tx, previous, inboxOnlyRecovery: true);
         Run(db, tx, "UPDATE sessions SET successor_id=$b WHERE id=$a", ("$a", previous), ("$b", successor));
         Audit(db, tx, "session.handover", previous, $"{successor}; moved={moved}; routes not inherited; accepted outgoing preserved"); tx.Commit(); return moved;
     }
@@ -272,7 +279,7 @@ public sealed partial class QueueStore
         using (var cmd = Command(db, tx, """
             SELECT m.id,m.sender,m.recipient,m.original_recipient,m.body,m.conversation_id,m.parent_id,m.hop,m.created_at,m.expires_at,m.delivery_attempts
             FROM messages m JOIN routes r ON r.sender=m.sender AND r.recipient=m.recipient
-            JOIN sessions s ON s.id=m.sender AND s.revoked=0 AND (s.closed=1 OR s.expires_at>$now)
+            JOIN sessions s ON s.id=m.sender AND s.revoked=0 AND ((s.closed=1 AND s.closed_at<s.expires_at) OR (s.closed=0 AND s.expires_at>$now))
             WHERE m.recipient=$r AND (m.state='pending' OR (m.state='leased' AND m.lease_until<=$now))
             AND m.attempts<$max ORDER BY m.created_at,m.id LIMIT $limit
             """, ("$now", Now), ("$r", recipient), ("$max", _limits.MaxProcessingAttempts), ("$limit", limit)))

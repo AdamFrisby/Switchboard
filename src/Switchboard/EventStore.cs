@@ -101,7 +101,7 @@ public sealed partial class QueueStore
                 WHERE s.id=outbox.subscription_id AND s.active=1 AND s.expires_at>$now AND a.revoked=0 AND a.closed=0 AND a.expires_at>$now)
               OR NOT EXISTS(SELECT 1 FROM messages m JOIN routes r ON r.sender=m.sender AND r.recipient=m.recipient
                 JOIN sessions a ON a.id=m.sender WHERE m.id=outbox.message_id AND m.state IN ('pending','leased')
-                AND a.revoked=0 AND (a.closed=1 OR a.expires_at>$now) AND m.recipient=(SELECT owner FROM subscriptions WHERE id=outbox.subscription_id)));
+                AND a.revoked=0 AND ((a.closed=1 AND a.closed_at<a.expires_at) OR (a.closed=0 AND a.expires_at>$now)) AND m.recipient=(SELECT owner FROM subscriptions WHERE id=outbox.subscription_id)));
             UPDATE outbox SET state='dead' WHERE state='leased' AND lease_until<=$now AND attempts>=8;
             """, ("$now", Now));
         EventDelivery? delivery = null;

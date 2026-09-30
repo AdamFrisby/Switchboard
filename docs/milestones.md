@@ -8,7 +8,7 @@ Independent review found and closed two recovery defects: exhausted handovers co
 
 ## Operator and standalone client slice
 
-The current local Release build passes **239 core specifications and 127 standalone assertions**, with zero warnings/errors. The operator CLI supports database initialization, exact-session registration, route management, normal closure, security revocation, successor handover, queue diagnostics and explicit dead-letter recovery. No hand-edited policy JSON is required. Registry bootstrap is atomic and one-time; a restart preserves current grants and denials.
+The current local Release build passes **249 core specifications and 127 standalone assertions**, with zero warnings/errors. The operator CLI supports database initialization, exact-session registration, route management, normal closure, security revocation, successor handover, queue diagnostics and explicit dead-letter recovery. No hand-edited policy JSON is required. Registry bootstrap is atomic and one-time; a restart preserves current grants and denials.
 
 Recovery preserves message IDs, dedupe, expiry and cumulative attempts. Operators can inspect retained messages by exact ID or page beyond the latest 100 entries. A read-only MCP tool exposes the caller's trusted binding and permitted recipients. The official C# MCP SDK 2.2.0 client passes a real authenticated discovery/session-info round-trip.
 
@@ -46,3 +46,5 @@ The Linux C# launcher uses the real official Copilot CLI 1.0.89 native prompt mo
 Normal success now irreversibly closes the session and preserves accepted outgoing messages. Security cancellation/failure still revokes them. The real CLI/launcher/MCP journey sends a synthetic message, exits, restarts the broker, then has the recipient read and ACK it. Four deterministic loopback provider requests, zero external model calls or provider credentials. This verifies actual transport and native client behavior without claiming live-model inference. SIGTERM separately proves conservative revocation. The operator walkthrough includes exact workspace/config restrictions and recovery paths.
 
 Seventy additional core assertions cover old-session-schema migration, close after credential expiry without deadline extension, current route denial, terminal security revocation, retained/fenced inboxes, single-successor handover, restart and concurrent send/close/ack/revoke/handover outcomes. These changes do not add model-facing tools or timed route grants.
+
+The lifecycle review also caught late closure of an already expired active sender restoring outgoing eligibility. The fix records an immutable pre-expiry closure timestamp, rejects late normal Close, keeps expired-predecessor handover inbox-only, and leaves unknown historical closure timestamps fail-closed. Ten regressions cover exact expiry, migration, repeat Close, outgoing route denial and Events eligibility.
