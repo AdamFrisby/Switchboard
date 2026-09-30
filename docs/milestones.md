@@ -1,22 +1,35 @@
 # Milestones
 
-## 0.1: synthetic durable session messaging
+## Durable messaging foundation
 
-Implemented exact authenticated session routing, SQLite inbox/outbox, durable send/read/ack and status tools, explicit handover/revocation, bounded retries/rates/storage, and an optional MCP Events adapter. The latest validated build passes 109 executable specifications, including a 70-session / 15-project binding smoke scenario, parallel dedupe/lease claims, restart and poison-message cases, loopback MCP tools and Events metadata/error handling.
+Exact authenticated session routing, SQLite inbox/outbox, durable send/read/ack/status tools, explicit handover/revocation, bounded retries/rates/storage, and optional MCP Events are implemented. The published initial foundation passed 109 executable specifications plus six abrupt-process recovery checks, including a real 60-second lease expiry.
 
-An additional loopback harness passes six actual abrupt-process restart checks, including a real 60-second lease expiry.
+Independent review found and closed two recovery defects: exhausted handovers could leave unreadable pending messages, and stale 410 responses could deactivate refreshed subscriptions. Regression coverage includes legacy-schema migration and event-lease recovery.
 
-Local build: zero warnings/errors. Hosted CI has not run: existing GitHub access lacks workflow scope; a nonexecuting template is included at docs/ci-template.yml. Full transitive NuGet vulnerability/deprecation scans: no listed findings as of 2026-09-30. Repository remains private and MIT licensed. External integration, deployment and real persistent credentials are not configured.
+## Operator and standalone client slice
 
-Independent review of the first frozen slice found two P2 recovery defects: exhausted handovers could leave unreadable pending messages, and stale 410 responses could deactivate refreshed subscriptions. Both now have targeted fixes and regression coverage, including legacy-schema migration and event-lease recovery.
+The current local Release build passes **156 core specifications and 71 standalone assertions**, with zero warnings/errors. The operator CLI supports database initialization, exact-session registration, route management, revocation, successor handover, queue diagnostics and explicit dead-letter recovery. No hand-edited policy JSON is required. Registry bootstrap is atomic and one-time; a restart preserves current grants and denials.
 
-## Next bounded validation slice
+Recovery preserves message IDs, dedupe, expiry and cumulative attempts. Operators can inspect retained messages by exact ID or page beyond the latest 100 entries. A read-only MCP tool exposes the caller's trusted binding and permitted recipients. The official C# MCP SDK 2.2.0 client passes a real authenticated discovery/session-info round-trip.
 
-1. Network-isolated DNS/TLS/socket and redirect enforcement tests, beyond the verified in-memory challenge/signature/HTTP-failure paths
-2. SQLite backup/restore, disk-full and mid-transaction fault exercises beyond the verified send/lease/ack process-kill cases
-3. An adapter that consumes the exact session/message contract without duplicating an existing orchestrator
-4. Operator-visible dead-letter, audit and retention controls with preserved dedupe tombstones
+The experimental Codex component passes fake-host and actual loopback MCP tests for exact thread/generation isolation, required host workspace evidence, callback replay refusal, startup failure and retryable revocation. It does not launch Codex or supply a native CLI integration. Read-only installed-version/schema checks matched `codex-cli 0.159.0-alpha.7`; no Codex runtime or model turn was run. See [standalone scope](standalone.md).
 
-## Approval-gated rollout
+An independent Tally adapter has passed 78 actual wire/recovery checks against frozen Switchboard `8fabbb4`. Commercial processing, business policy and its durable ledger remain in that adapter, not in the generic queue.
 
-A real runner or ChatGPT Events integration requires an approved session issuer, scoped credentials, approved callback host and TLS hosting. Choose and verify one synthetic-to-real session pair first. A successful synthetic test must not be presented as evidence that ordinary MCP hosts can wake agents or that a production host has processed a message.
+The [full process journey](end-to-end.md) now passes 55 assertions plus 18 expected MCP errors in 68 seconds, twice including the literal one-command wrapper. It verifies receiver commit-before-ack recovery with no duplicate effect and real lease timing; cancellation cleanup was also exercised.
+
+The [actual GitHub Copilot CLI 1.0.89 proof](copilot.md) passes 14 checks with a deterministic loopback provider: two same-process ACP sessions have separate broker identities/routes and perform send/read/ack/status/dedupe/reply/revocation. Twenty fake-provider requests, zero external model requests or provider credentials. This is an ACP integration proof, not a native terminal or resume/fork lifecycle guarantee.
+
+Hosted CI has not run: existing GitHub access lacks workflow scope; a nonexecuting template is included at `docs/ci-template.yml`. The pinned dependency graph has no additional packages in this slice. Repository remains private and MIT licensed. External integration, deployment and real persistent credentials are not configured.
+
+## Next bounded validation
+
+1. A separately bounded, free-only Copilot BYOK inference test if approved transport and credential handling are established; the no-key CLI/MCP proof is already complete
+2. Supported operator launch/lifecycle integration that preserves normal CLI workflow, including explicit fork/resume/reconnect policy
+3. Network-isolated DNS/TLS/socket and redirect tests beyond the verified in-memory callback paths
+4. Backup/restore, disk-full and mid-transaction faults beyond the verified send/lease/ack process-loss cases
+5. Audit/retention controls with preserved dedupe tombstones before sustained production use
+
+## Real-host acceptance gates
+
+A real runner requires an approved session issuer, isolated short-lived credentials and trustworthy runtime attribution. ChatGPT additionally needs a host authentication adapter preserving exact session identity, approved reachable TLS endpoint and supported Events subscription/wake behavior. A successful generic MCP handshake does not prove normal native CLI workflow, fork/reconnect semantics or agent wake-on-event. Keep these outcomes explicit rather than calling the whole MVP complete on synthetic evidence alone.

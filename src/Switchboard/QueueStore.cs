@@ -14,8 +14,18 @@ public sealed partial class QueueStore
     private long Now => _clock.GetUtcNow().ToUnixTimeSeconds();
     public QueueStore(string databasePath, TimeProvider? clock = null, QueueLimits? limits = null)
     {
+        if (string.IsNullOrWhiteSpace(databasePath) || databasePath == ":memory:" || databasePath.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+            throw new SwitchboardException("invalid_database", "Use an on-disk database path; memory and URI modes are not supported");
+        var fullPath = Path.GetFullPath(databasePath);
+        if (!File.Exists(fullPath))
+        {
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Share = FileShare.ReadWrite };
+            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            try { using var created = new FileStream(fullPath, options); }
+            catch (IOException) when (File.Exists(fullPath)) { /* Another broker initialized this exact path first. */ }
+        }
         SQLitePCL.Batteries_V2.Init();
-        _connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false,
+        _connectionString = new SqliteConnectionStringBuilder { DataSource = fullPath, Pooling = false,
             ForeignKeys = true, DefaultTimeout = 10 }.ToString();
         _clock = clock ?? TimeProvider.System;
         _limits = limits ?? new();
@@ -32,7 +42,7 @@ public sealed partial class QueueStore
               id TEXT PRIMARY KEY, sender TEXT NOT NULL REFERENCES sessions(id), recipient TEXT NOT NULL REFERENCES sessions(id),
               original_recipient TEXT NOT NULL, dedupe_key TEXT NOT NULL, fingerprint TEXT NOT NULL, body TEXT NOT NULL,
               conversation_id TEXT NOT NULL, parent_id TEXT, hop INTEGER NOT NULL, created_at INTEGER NOT NULL,
-              expires_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
+              expires_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, delivery_attempts INTEGER NOT NULL DEFAULT 0,
               lease_receipt TEXT, lease_until INTEGER, UNIQUE(sender,dedupe_key));
             CREATE INDEX IF NOT EXISTS inbox ON messages(recipient,state,created_at);
             CREATE INDEX IF NOT EXISTS conversations ON messages(conversation_id);
@@ -41,6 +51,15 @@ public sealed partial class QueueStore
               subject TEXT NOT NULL, detail TEXT NOT NULL);
             """);
         InitializeEvents(db);
+        using var migration = db.BeginTransaction(deferred: false);
+        var hasTotalAttempts = false;
+        using (var cmd = Command(db, migration, "PRAGMA table_info(messages)"))
+        using (var reader = cmd.ExecuteReader()) while (reader.Read()) hasTotalAttempts |= reader.GetString(1) == "delivery_attempts";
+        if (!hasTotalAttempts)
+        {
+            Run(db, migration, "ALTER TABLE messages ADD COLUMN delivery_attempts INTEGER NOT NULL DEFAULT 0; UPDATE messages SET delivery_attempts=attempts");
+        }
+        migration.Commit();
     }
     private SqliteConnection Open()
     {
@@ -88,11 +107,17 @@ public sealed partial class QueueStore
     // Trusted operator/runner surface ONLY. Never exposed as model-callable tools.
     public void RegisterSession(SessionBinding binding)
     {
-        ValidId(binding.Id, "session ID"); ValidId(binding.Harness, "harness");
-        ValidId(binding.Project, "project"); ValidId(binding.Workspace, "workspace");
-        if (binding.TokenHash.Length != 64 || !binding.TokenHash.All(Uri.IsHexDigit) || binding.ExpiresAt <= Now)
-            throw new SwitchboardException("invalid_binding", "Require an existing credential hash and future expiration");
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
+        RegisterSessionCore(db, tx, binding); tx.Commit();
+    }
+    private void RegisterSessionCore(SqliteConnection db, SqliteTransaction tx, SessionBinding binding)
+    {
+        if (binding is null) throw new SwitchboardException("invalid_binding", "Missing session binding");
+        ValidId(binding.Id, "session ID"); ValidId(binding.Harness, "harness"); ValidId(binding.Project, "project");
+        if (string.IsNullOrWhiteSpace(binding.Workspace) || binding.Workspace.Length > 4096 || binding.Workspace.Any(char.IsControl))
+            throw new SwitchboardException("invalid_binding", "Invalid trusted workspace reference");
+        if (string.IsNullOrWhiteSpace(binding.TokenHash) || binding.TokenHash.Length != 64 || !binding.TokenHash.All(Uri.IsHexDigit))
+            throw new SwitchboardException("invalid_binding", "Require an existing credential hash");
         using var existing = Command(db, tx, "SELECT harness,project,workspace,token_hash,expires_at FROM sessions WHERE id=$id", ("$id", binding.Id));
         using (var reader = existing.ExecuteReader())
         {
@@ -104,9 +129,12 @@ public sealed partial class QueueStore
                 return;
             }
         }
+        if (binding.ExpiresAt <= Now) throw new SwitchboardException("invalid_binding", "New sessions require a future expiration");
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE token_hash=$hash", ("$hash", binding.TokenHash.ToUpperInvariant())) != 0)
+            throw new SwitchboardException("credential_reused", "Each session needs its own credential");
         Run(db, tx, "INSERT INTO sessions(id,harness,project,workspace,token_hash,expires_at) VALUES($id,$h,$p,$w,$t,$e)",
             ("$id", binding.Id), ("$h", binding.Harness), ("$p", binding.Project), ("$w", binding.Workspace), ("$t", binding.TokenHash.ToUpperInvariant()), ("$e", binding.ExpiresAt));
-        Audit(db, tx, "session.registered", binding.Id, $"{binding.Harness}/{binding.Project}/{binding.Workspace}"); tx.Commit();
+        Audit(db, tx, "session.registered", binding.Id, $"{binding.Harness}/{binding.Project}/{binding.Workspace}");
     }
     public void SetRoute(string sender, string recipient, bool allow)
     {
@@ -187,7 +215,7 @@ public sealed partial class QueueStore
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); Active(db, tx, recipient); Expire(db, tx);
         var messages = new List<InboxMessage>();
         using (var cmd = Command(db, tx, """
-            SELECT m.id,m.sender,m.recipient,m.original_recipient,m.body,m.conversation_id,m.parent_id,m.hop,m.created_at,m.expires_at,m.attempts
+            SELECT m.id,m.sender,m.recipient,m.original_recipient,m.body,m.conversation_id,m.parent_id,m.hop,m.created_at,m.expires_at,m.delivery_attempts
             FROM messages m JOIN routes r ON r.sender=m.sender AND r.recipient=m.recipient
             JOIN sessions s ON s.id=m.sender AND s.revoked=0 AND s.expires_at>$now
             WHERE m.recipient=$r AND (m.state='pending' OR (m.state='leased' AND m.lease_until<=$now))
@@ -196,7 +224,7 @@ public sealed partial class QueueStore
         using (var reader = cmd.ExecuteReader()) while (reader.Read())
             messages.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5),
                 reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetInt32(7), reader.GetInt64(8), reader.GetInt64(9), Guid.NewGuid().ToString("N"), reader.GetInt32(10) + 1));
-        foreach (var m in messages) Run(db, tx, "UPDATE messages SET state='leased',attempts=attempts+1,lease_receipt=$lease,lease_until=$until WHERE id=$id", ("$lease", m.LeaseReceipt), ("$until", Now + _limits.LeaseSeconds), ("$id", m.MessageId));
+        foreach (var m in messages) Run(db, tx, "UPDATE messages SET state='leased',attempts=attempts+1,delivery_attempts=delivery_attempts+1,lease_receipt=$lease,lease_until=$until WHERE id=$id", ("$lease", m.LeaseReceipt), ("$until", Now + _limits.LeaseSeconds), ("$id", m.MessageId));
         tx.Commit(); return messages;
     }
     public void Acknowledge(string recipient, string messageId, string leaseReceipt)
@@ -220,7 +248,7 @@ public sealed partial class QueueStore
     public MessageStatus Status(string sender, string messageId)
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); Active(db, tx, sender); Expire(db, tx);
-        using var cmd = Command(db, tx, "SELECT state,attempts FROM messages WHERE id=$id AND sender=$s", ("$id", messageId), ("$s", sender));
+        using var cmd = Command(db, tx, "SELECT state,delivery_attempts FROM messages WHERE id=$id AND sender=$s", ("$id", messageId), ("$s", sender));
         using var reader = cmd.ExecuteReader();
         if (!reader.Read()) throw new SwitchboardException("not_found", "Message unavailable");
         var state = reader.GetString(0); var result = new MessageStatus(messageId, state, reader.GetInt32(1), state == "processed");

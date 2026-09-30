@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup><InternalsVisibleTo Include="Switchboard.Standalone.Specs" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../Switchboard/Switchboard.csproj" /></ItemGroup>
+</Project>

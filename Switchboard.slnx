@@ -1,1 +1,1 @@
-<Solution><Project Path="src/Switchboard/Switchboard.csproj"/><Project Path="tests/Switchboard.Specs/Switchboard.Specs.csproj"/></Solution>
+<Solution><Project Path="src/Switchboard/Switchboard.csproj"/><Project Path="tests/Switchboard.Specs/Switchboard.Specs.csproj"/><Project Path="src/Switchboard.Standalone/Switchboard.Standalone.csproj"/><Project Path="tests/Switchboard.Standalone.Specs/Switchboard.Standalone.Specs.csproj"/><Project Path="tests/Switchboard.EndToEnd/Switchboard.EndToEnd.csproj"/></Solution>

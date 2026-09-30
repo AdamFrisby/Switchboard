@@ -19,4 +19,6 @@ jobs:
       - run: dotnet restore Switchboard.slnx --locked-mode
       - run: dotnet build Switchboard.slnx --no-restore --configuration Release
       - run: dotnet run --project tests/Switchboard.Specs --no-build --configuration Release
+      - run: dotnet run --project tests/Switchboard.Standalone.Specs --no-build --configuration Release
+      - run: dotnet run --project tests/Switchboard.EndToEnd --no-build --configuration Release
       - run: dotnet list src/Switchboard/Switchboard.csproj package --vulnerable --include-transitive

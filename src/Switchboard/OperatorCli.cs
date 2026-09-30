@@ -1,0 +1,139 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+
+namespace Switchboard;
+
+public static class OperatorCli
+{
+    public const string Help = """
+        Switchboard operator commands (trusted local filesystem access only)
+
+          switchboard admin DATABASE init
+          switchboard admin DATABASE bootstrap POLICY.json
+          switchboard admin DATABASE register --id SESSION --harness NAME --project PROJECT
+              --workspace TRUSTED_REFERENCE (--token-env VARIABLE | --token-hash SHA256)
+              [--ttl-minutes 60 | --expires-at ISO8601]
+          switchboard admin DATABASE sessions
+          switchboard admin DATABASE routes
+          switchboard admin DATABASE route SENDER RECIPIENT allow|deny
+          switchboard admin DATABASE revoke SESSION
+          switchboard admin DATABASE handover PREVIOUS SUCCESSOR
+          switchboard admin DATABASE status
+          switchboard admin DATABASE messages [--recipient SESSION] [--state dead] [--limit 20] [--body]
+              [--id MESSAGE_ID | --before LAST_MESSAGE_ID]
+          switchboard admin DATABASE requeue MESSAGE_ID
+
+        Credentials must already be approved and session-specific. Registration reads a named environment
+        variable or a precomputed hash; it never generates or prints a credential. Expiry defaults to one hour.
+        Workspace/project assertions must come from the trusted runner/operator, never the model.
+        Bootstrap is atomic and applies only to an empty registry. The database owns subsequent routing state.
+        Requeue preserves message ID, expiry and cumulative attempts; consumers must remain idempotent.
+        Models have no operator tools. Keep this database outside agent-writeable filesystems.
+        """;
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+    public static int Run(string[] args, TextWriter? output = null, TextWriter? error = null,
+        Func<string, string?>? readEnvironment = null, TimeProvider? clock = null)
+    {
+        output ??= Console.Out; error ??= Console.Error; readEnvironment ??= Environment.GetEnvironmentVariable;
+        clock ??= TimeProvider.System;
+        if (args.Length == 0 || args[0] is "help" or "--help") { output.WriteLine(Help); return 0; }
+        try
+        {
+            if (args.Length < 2) throw new SwitchboardException("invalid_argument", "Specify DATABASE and command; see --help");
+            var database = args[0]; var command = args[1];
+            if (!File.Exists(database) && command is not ("init" or "bootstrap"))
+                throw new SwitchboardException("database_missing", "Initialize the intended database first; no file was created");
+            if (command is "init" or "bootstrap")
+            {
+                var parent = Path.GetDirectoryName(Path.GetFullPath(database))!;
+                if (OperatingSystem.IsWindows()) Directory.CreateDirectory(parent);
+                else Directory.CreateDirectory(parent, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+            var store = new QueueStore(database, clock);
+            object result;
+            switch (command)
+            {
+                case "init" when args.Length == 2:
+                    result = new { initialized = true, database = Path.GetFullPath(database), status = store.Overview() }; break;
+                case "bootstrap" when args.Length == 3:
+                    if (store.HasSessions()) throw new SwitchboardException("already_initialized", "Registry already has sessions; use explicit register/route/revoke commands");
+                    var policy = JsonSerializer.Deserialize<OperatorPolicy>(File.ReadAllText(args[2]), Json) ?? throw new SwitchboardException("invalid_policy", "Empty policy");
+                    result = new { applied = store.Bootstrap(policy), status = store.Overview() }; break;
+                case "register":
+                    var options = Options(args[2..], ["id", "harness", "project", "workspace", "token-env", "token-hash", "ttl-minutes", "expires-at"]);
+                    if (options.ContainsKey("token-env") == options.ContainsKey("token-hash"))
+                        throw new SwitchboardException("invalid_argument", "Choose exactly one of --token-env or --token-hash");
+                    string hash;
+                    if (options.TryGetValue("token-env", out var variable))
+                    {
+                        var credential = readEnvironment(variable);
+                        if (credential is null || credential.Length is < 24 or > 512 || credential.Any(c => c < 33 || c > 126))
+                            throw new SwitchboardException("credential_unavailable", "The selected environment variable must contain an existing approved credential of 24..512 printable non-space ASCII characters");
+                        hash = QueueStore.HashToken(credential);
+                    }
+                    else hash = Required(options, "token-hash");
+                    long expiresAt;
+                    if (options.TryGetValue("expires-at", out var expiry))
+                    {
+                        if (options.ContainsKey("ttl-minutes") || !DateTimeOffset.TryParse(expiry, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed))
+                            throw new SwitchboardException("invalid_argument", "Use a valid ISO8601 --expires-at or --ttl-minutes, not both");
+                        expiresAt = parsed.ToUnixTimeSeconds();
+                        if (expiresAt <= clock.GetUtcNow().ToUnixTimeSeconds() || expiresAt > clock.GetUtcNow().AddDays(1).ToUnixTimeSeconds())
+                            throw new SwitchboardException("invalid_argument", "CLI expiry must be in the next 24 hours");
+                    }
+                    else
+                    {
+                        var ttl = options.TryGetValue("ttl-minutes", out var text) ? int.Parse(text, CultureInfo.InvariantCulture) : 60;
+                        if (ttl is < 1 or > 1440) throw new SwitchboardException("invalid_argument", "TTL must be 1..1440 minutes");
+                        expiresAt = clock.GetUtcNow().AddMinutes(ttl).ToUnixTimeSeconds();
+                    }
+                    var id = Required(options, "id");
+                    store.RegisterSession(new(id, Required(options, "harness"), Required(options, "project"), Required(options, "workspace"), hash, expiresAt));
+                    result = store.ListSessions().Single(s => s.Id == id); break;
+                case "sessions" when args.Length == 2: result = store.ListSessions(); break;
+                case "routes" when args.Length == 2: result = store.ListRoutes(); break;
+                case "route" when args.Length == 5 && args[4] is "allow" or "deny":
+                    store.SetRoute(args[2], args[3], args[4] == "allow"); result = new { sender = args[2], recipient = args[3], allowed = args[4] == "allow" }; break;
+                case "revoke" when args.Length == 3:
+                    if (!store.ListSessions().Any(s => s.Id == args[2])) throw new SwitchboardException("not_found", "Unknown session; inspect the registry before revoking");
+                    store.Revoke(args[2]); result = new { session = args[2], revoked = true }; break;
+                case "handover" when args.Length == 4:
+                    result = new { previous = args[2], successor = args[3], moved = store.Handover(args[2], args[3]), routesInherited = false }; break;
+                case "status" when args.Length == 2: result = store.Overview(); break;
+                case "messages":
+                    var filter = Options(args[2..], ["recipient", "state", "limit", "body", "id", "before"], ["body"]);
+                    var inspected = store.InspectMessages(filter.GetValueOrDefault("recipient"), filter.GetValueOrDefault("state"),
+                        filter.TryGetValue("limit", out var size) ? int.Parse(size, CultureInfo.InvariantCulture) : 20, filter.ContainsKey("body"),
+                        filter.GetValueOrDefault("id"), filter.GetValueOrDefault("before"));
+                    if (filter.ContainsKey("id") && inspected.Count == 0) throw new SwitchboardException("not_found", "Message does not match the requested ID/filters");
+                    result = inspected; break;
+                case "requeue" when args.Length == 3:
+                    store.RequeueDeadLetter(args[2]); result = new { messageId = args[2], requeued = true, messageIdPreserved = true, expiryPreserved = true }; break;
+                default: throw new SwitchboardException("invalid_argument", "Unknown command or arguments; see --help");
+            }
+            output.WriteLine(JsonSerializer.Serialize(result, Json)); return 0;
+        }
+        catch (SwitchboardException e) { error.WriteLine(JsonSerializer.Serialize(new { code = e.Code, message = e.Message }, Json)); return 1; }
+        catch (Exception e) when (e is FormatException or OverflowException or JsonException or ArgumentException)
+        { error.WriteLine(JsonSerializer.Serialize(new { code = "invalid_argument", message = "Invalid argument or policy JSON; see --help" }, Json)); return 1; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SqliteException)
+        { error.WriteLine(JsonSerializer.Serialize(new { code = "storage_error", message = "Cannot access the selected database or policy; check path, permissions and available disk space" }, Json)); return 1; }
+    }
+    private static Dictionary<string, string> Options(string[] args, string[] allowed, string[]? flags = null)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (!args[i].StartsWith("--", StringComparison.Ordinal)) throw new SwitchboardException("invalid_argument", "Options must use --name value");
+            var key = args[i][2..];
+            if (!allowed.Contains(key) || result.ContainsKey(key)) throw new SwitchboardException("invalid_argument", "Unknown or repeated option");
+            if (flags?.Contains(key) == true) result.Add(key, "true");
+            else if (++i < args.Length && !args[i].StartsWith("--", StringComparison.Ordinal)) result.Add(key, args[i]);
+            else throw new SwitchboardException("invalid_argument", "Missing option value");
+        }
+        return result;
+    }
+    private static string Required(Dictionary<string, string> options, string key) => options.GetValueOrDefault(key)
+        ?? throw new SwitchboardException("invalid_argument", $"Missing --{key}");
+}

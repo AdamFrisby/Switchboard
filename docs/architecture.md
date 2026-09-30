@@ -47,4 +47,12 @@ HTTP requests are bounded to 64 KiB and 120 requests per authenticated session p
 
 ## HTTP isolation and callback logic checks
 
-The 109-spec suite includes concurrent authenticated MCP calls from differently authorized sessions, rejection of browser Origin requests even with valid credentials, and rejection of unapproved Host values. Callback protocol logic is exercised with in-memory HTTP handlers: matching/mismatched/malformed/non-object/oversized challenges; independently recomputed exact-byte signatures and key rotation; fresh retry signatures; HTTP 408/429/500 versus 410/413/400/302; payload limits; connection failures; and caller cancellation. These do not replace testing real DNS rebinding, TLS, sockets or network redirects.
+The executable core suite includes concurrent authenticated MCP calls from differently authorized sessions, rejection of browser Origin requests even with valid credentials, and rejection of unapproved Host values. Callback protocol logic is exercised with in-memory HTTP handlers: matching/mismatched/malformed/non-object/oversized challenges; independently recomputed exact-byte signatures and key rotation; fresh retry signatures; HTTP 408/429/500 versus 410/413/400/302; payload limits; connection failures; and caller cancellation. These do not replace testing real DNS rebinding, TLS, sockets or network redirects.
+
+## Operator registry and recovery
+
+The protected local CLI initializes the database, registers immutable sessions, changes exact routes, revokes sessions and performs explicit successor handover. It is not an HTTP or MCP administration endpoint. A legacy JSON bootstrap is atomic and only applies to an empty registry; restarts never replay old grants over current database policy. New Unix database files are created with owner-only access, but this does not substitute for runner/process isolation or an operator-owned directory.
+
+Diagnostics omit message content by default, expose current policy holds, support exact message lookup and cursor pagination, and keep credentials/hashes out of output. Explicit dead-letter requeue checks current identities, routes, expiry and capacity. It preserves the original message ID, body, dedupe fingerprint, deadline and cumulative delivery count, while resetting only the current processing-attempt budget. A fresh wake-up event ID is issued atomically for active matching subscriptions; old in-flight completions cannot mutate the reissued event. Processed, expired or revoked work cannot be requeued.
+
+The read-only session-info tool returns the authenticated session's trusted binding and its currently allowed active recipient IDs. It does not expose unrelated session records or grant authority based on shared projects.

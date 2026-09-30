@@ -7,19 +7,9 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Switchboard;
 
-if (args.Length > 0 && args[0] == "admin")
-{
-    if (args.Length < 4) throw new ArgumentException("admin DATABASE revoke SESSION | route SENDER RECIPIENT allow|deny | handover OLD NEW");
-    var store = new QueueStore(args[1]);
-    switch (args[2])
-    {
-        case "revoke" when args.Length == 4: store.Revoke(args[3]); break;
-        case "route" when args.Length == 6 && args[5] is "allow" or "deny": store.SetRoute(args[3], args[4], args[5] == "allow"); break;
-        case "handover" when args.Length == 5: Console.WriteLine($"Moved {store.Handover(args[3], args[4])} messages; successor routes require explicit grants"); break;
-        default: throw new ArgumentException("Unknown admin command");
-    }
-}
-else await SwitchboardApp.Build(args).RunAsync();
+if (args.Length > 0 && args[0] == "admin") Environment.ExitCode = OperatorCli.Run(args[1..]);
+else if (args.Length > 0 && args[0] is "help" or "--help") Console.WriteLine(OperatorCli.Help);
+else await SwitchboardApp.Build(args.Length > 0 && args[0] == "serve" ? args[1..] : args).RunAsync();
 
 namespace Switchboard
 {
@@ -35,13 +25,14 @@ namespace Switchboard
             builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 65536);
             var config = builder.Configuration;
             var database = config["Switchboard:Database"] ?? "switchboard.db";
-            var policyFile = config["Switchboard:Policy"] ?? throw new InvalidOperationException("Set Switchboard__Policy to an operator-owned policy file. No default credentials exist.");
-            var policy = JsonSerializer.Deserialize<OperatorPolicy>(File.ReadAllText(policyFile), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-                ?? throw new InvalidOperationException("Invalid operator policy");
             var store = new QueueStore(database);
-            foreach (var session in policy.Sessions) store.RegisterSession(session);
-            foreach (var route in policy.Routes) store.SetRoute(route.Sender, route.Recipient, true);
-            foreach (var revoked in policy.Revoke ?? []) store.Revoke(revoked);
+            var policyFile = config["Switchboard:Policy"];
+            if (!string.IsNullOrWhiteSpace(policyFile) && !store.HasSessions())
+            {
+                var policy = JsonSerializer.Deserialize<OperatorPolicy>(File.ReadAllText(policyFile), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                    ?? throw new InvalidOperationException("Invalid operator policy");
+                store.Bootstrap(policy);
+            }
             builder.Services.AddSingleton(store); builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddRateLimiter(options =>
@@ -101,7 +92,7 @@ namespace Switchboard
                 if (config["Switchboard:WorkerEnabled"] != "false") builder.Services.AddHostedService<EventWorker>();
             }
             var app = builder.Build();
-            app.MapGet("/health", () => new { status = "ok", eventsEnabled });
+            app.MapGet("/health", () => new { status = "ok", configured = store.HasSessions(), eventsEnabled });
             app.Use(async (context, next) =>
             {
                 if (!context.Request.Path.StartsWithSegments("/mcp")) { await next(); return; }

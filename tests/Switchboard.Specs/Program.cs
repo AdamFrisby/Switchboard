@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Client;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
@@ -152,6 +153,8 @@ Denied(() => safeTransport.ValidateUrl("http://callbacks.example.com/a"), "callb
 Denied(() => safeTransport.ValidateUrl("https://evil.example/a"), "callback_denied", "unapproved callback host denied");
 Denied(() => SafeWebhookTransport.DecodeSecret("whsec_YQ=="), "invalid_argument", "undersized webhook key rejected");
 
+OperatorCases.Run(Check, root);
+
 // In-memory HTTP handlers exercise the real request/challenge/signature code without external callbacks.
 SafeWebhookTransport HttpTransport(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handle) =>
     new(new HashSet<string>(["callbacks.example.com"]), () => new HttpClient(new CallbackHandler(handle)) { Timeout = TimeSpan.FromMilliseconds(250) }, clock);
@@ -233,6 +236,21 @@ await using var app = SwitchboardApp.Build([], new()
 }, fake);
 app.Urls.Add("http://127.0.0.1:0"); await app.StartAsync();
 var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+using (var sdkHttp = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }))
+await using (var sdkTransport = new HttpClientTransport(new()
+{
+    Endpoint = new Uri(address + "/mcp"), TransportMode = HttpTransportMode.StreamableHttp, EnableStandaloneGetStream = false,
+    AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer " + Token("http-a") }
+}, sdkHttp))
+{
+    using var sdkTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+    await using var sdk = await McpClient.CreateAsync(sdkTransport, cancellationToken: sdkTimeout.Token);
+    var catalog = await sdk.ListToolsAsync(cancellationToken: sdkTimeout.Token);
+    Check(catalog.Count == 5 && catalog.Any(t => t.Name == "switchboard_session_info"), "official C# SDK client connects and discovers the broker catalog");
+    var sdkReply = await sdk.CallToolAsync("switchboard_session_info", new Dictionary<string, object?>(), cancellationToken: sdkTimeout.Token);
+    using var identity = JsonDocument.Parse(sdkReply.Content.OfType<TextContentBlock>().Single().Text);
+    Check(sdkReply.IsError != true && identity.RootElement.GetProperty("session").GetProperty("id").GetString() == "http-a", "official C# SDK round-trip preserves authenticated session binding");
+}
 using var client = new HttpClient { BaseAddress = new Uri(address) }; client.DefaultRequestHeaders.Accept.ParseAdd("application/json"); client.DefaultRequestHeaders.Accept.ParseAdd("text/event-stream");
 async Task<JsonElement> Rpc(string token, string method, object? parameters = null, bool v2 = false, bool mismatch = false)
 {
@@ -254,9 +272,12 @@ using (var unauthorized = await client.PostAsJsonAsync("/mcp", new { jsonrpc = "
 var discovered = await Rpc(Token("http-a"), "server/discover", v2: true); Check(discovered.GetProperty("result").GetProperty("capabilities").TryGetProperty("events", out _), "MCP2 discovery advertises event support");
 var initialized = await Rpc(Token("http-a"), "initialize", new { protocolVersion = "2025-11-25", capabilities = new { }, clientInfo = new { name = "synthetic-spec", version = "1" } });
 Check(initialized.TryGetProperty("result", out _), "official MCP SDK legacy initialization");
-var toolList = await Rpc(Token("http-a"), "tools/list", new { }); Check(toolList.GetProperty("result").GetProperty("tools").GetArrayLength() == 4, "MCP exposes only four messaging tools, no operator tools");
+var toolList = await Rpc(Token("http-a"), "tools/list", new { }); Check(toolList.GetProperty("result").GetProperty("tools").GetArrayLength() == 5, "MCP exposes only five session/messaging tools, no operator tools");
 var toolSend = await Rpc(Token("http-a"), "tools/call", new { name = "switchboard_send", arguments = new { recipient = "http-b", dedupe_key = "http-one", body = "hello over MCP" } });
 Check(!toolSend.GetProperty("result").TryGetProperty("isError", out var toolError) || !toolError.GetBoolean(), "MCP authenticated tool invokes durable queue");
+var sessionInfoResponse = await Rpc(Token("http-a"), "tools/call", new { name = "switchboard_session_info", arguments = new { } });
+using (var info = JsonDocument.Parse(sessionInfoResponse.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!))
+    Check(info.RootElement.GetProperty("session").GetProperty("id").GetString() == "http-a" && info.RootElement.GetProperty("recipients").GetArrayLength() == 1, "session info discovers own identity and only explicitly allowed recipients");
 var concurrentAllowed = Enumerable.Range(0, 8).Select(i => Rpc(Token("http-a"), "tools/call", new { name = "switchboard_send", arguments = new { recipient = "http-b", dedupe_key = "parallel-http-" + i, body = "allowed" } }));
 var concurrentDenied = Enumerable.Range(0, 8).Select(i => Rpc(Token("http-b"), "tools/call", new { name = "switchboard_send", arguments = new { recipient = "http-a", dedupe_key = "parallel-http-" + i, body = "denied" } }));
 var simultaneous = await Task.WhenAll(concurrentAllowed.Concat(concurrentDenied));
@@ -279,7 +300,7 @@ Check(subscribed.TryGetProperty("result", out _) && fake.Verifications == 1, "MC
 var stopped = await Rpc(Token("http-b"), "events/unsubscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/x" } });
 Check(stopped.TryGetProperty("result", out _), "MCP Events unsubscribe succeeds without signing secret");
 var v2List = await Rpc(Token("http-a"), "tools/list", new { }, v2: true);
-Check(v2List.GetProperty("result").GetProperty("tools").GetArrayLength() == 4, "MCP2 per-request metadata tool catalog");
+Check(v2List.GetProperty("result").GetProperty("tools").GetArrayLength() == 5, "MCP2 per-request metadata tool catalog");
 var v2Subscription = await Rpc(Token("http-b"), "events/subscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/v2", secret } }, v2: true);
 Check(v2Subscription.TryGetProperty("result", out _), "MCP2 event custom handler accepts per-request metadata");
 var headerMismatch = await Rpc(Token("http-b"), "events/subscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/v2", secret } }, v2: true, mismatch: true);

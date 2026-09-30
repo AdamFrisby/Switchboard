@@ -17,7 +17,17 @@ A small C# / SQLite message broker for agent **sessions**, with MCP tools, optio
 
 This is infrastructure for messaging. Agent startup, task management, model execution and business/CRM state belong in adapters and existing orchestration systems.
 
-## Run the synthetic demonstration
+## Verify the complete synthetic journey
+
+```sh
+bash scripts/check.sh --journey
+```
+
+This performs a locked Release build, both specification suites and the real operator/server/official-SDK-client [end-to-end journey](docs/end-to-end.md). The journey takes about 68 seconds because it waits for a real processing lease after killing its own receiver and broker processes. It verifies recovery without repeating the receiver's committed effect. No model quota, account key or external callback is required.
+
+For the optional real Copilot CLI with a deterministic fake provider, see [Copilot acceptance](docs/copilot.md).
+
+## Run individual checks
 
 Requires the .NET SDK pinned in `global.json`.
 
@@ -25,6 +35,7 @@ Requires the .NET SDK pinned in `global.json`.
 dotnet restore Switchboard.slnx --locked-mode
 dotnet build Switchboard.slnx --no-restore
 dotnet run --project tests/Switchboard.Specs --no-build
+dotnet run --project tests/Switchboard.Standalone.Specs --no-build
 ```
 
 For an actual abrupt-process recovery check (approximately 65 seconds, Python 3 standard library only):
@@ -40,21 +51,23 @@ The test program provisions only synthetic sessions in generated databases under
 
 ## Start a local broker
 
-A trusted operator must first supply an operator-owned policy file. See [identity and operations](docs/identity-and-operations.md). There are no default credentials and no registration tool.
+Initialize a database in a trusted operator directory, then start the service. Neither step grants agent access:
 
 ```sh
-export Switchboard__Database=/operator-owned/switchboard.db
-export Switchboard__Policy=/operator-owned/switchboard.policy.json
-export ASPNETCORE_URLS=http://127.0.0.1:5080
-dotnet run --project src/Switchboard
+dotnet run --project src/Switchboard -- admin /operator-owned/switchboard.db init
+Switchboard__Database=/operator-owned/switchboard.db \
+  ASPNETCORE_URLS=http://127.0.0.1:5080 dotnet run --project src/Switchboard -- serve
 ```
 
-Use `/mcp` with a session-specific bearer credential. `/health` reports readiness of the process and whether the events feature is enabled. Keep loopback binding for development; external hosting requires TLS, protected storage and explicit configuration. Events are disabled unless configured.
+Use the [operator guide](docs/identity-and-operations.md) to register approved exact sessions, grant routes, inspect queues, and recover dead letters. There are no default credentials, no model registration/admin tools, and no required hand-edited JSON. Optional policy bootstrap is atomic and one-time; restarts preserve current database policy.
+
+Clients call `/mcp` with their session-specific bearer credential. See [client setup](docs/clients.md) for actual SDK/Codex/ChatGPT support and the remaining exact-session/live-host gates. Events are disabled until explicitly configured.
 
 ## Model-facing tools
 
 | Tool | Purpose |
 | --- | --- |
+| `switchboard_session_info` | Discover your trusted session binding and currently allowed recipient IDs |
 | `switchboard_send` | Enqueue for an exact allowed recipient; stable `dedupe_key` makes retries safe |
 | `switchboard_read_inbox` | Lease messages for the authenticated session |
 | `switchboard_ack` | Acknowledge processing with the current lease receipt |
@@ -77,6 +90,6 @@ Clients without Events support call the durable inbox tool. An ordinary MCP conn
 - [Dependency review](docs/dependencies.md)
 - [Security policy and deployment gates](SECURITY.md)
 
-Current scope is a reviewed, synthetic first slice. Real Codex/other-runner adapters and a real ChatGPT Events end-to-end test remain gated on explicit access/setup approval. It does not integrate with CodeyBox, Agnes, JobTrack or Tally yet.
+Current validation includes 156 core checks, 71 experimental standalone-bridge checks, the 55-assertion process-isolated SDK journey (plus 18 expected error checks), and 14 real Copilot ACP/MCP checks with a fake provider. A separate Tally adapter has completed synthetic wire/recovery tests against the broker; commercial state stays outside this project. The [Codex bridge](docs/standalone.md) is a synthetic protocol component, not a native CLI launcher. Real-host support and ChatGPT Events wake-up remain separate acceptance gates. CodeyBox, Agnes and JobTrack lifecycle integrations are not implemented.
 
 Hosted CI is not installed because the existing GitHub credential lacks workflow permission. Local build/spec results are the current evidence; an uninstalled workflow is provided in `docs/ci-template.yml`.

@@ -70,19 +70,26 @@ public sealed partial class QueueStore
         Run(db, tx, "UPDATE subscriptions SET active=0 WHERE id=$id AND owner=$o; UPDATE outbox SET state='cancelled',lease_receipt=NULL WHERE subscription_id=$id AND state IN ('pending','leased')", ("$id", id), ("$o", owner));
         Audit(db, tx, "subscription.stopped", id, owner); tx.Commit();
     }
-    private void EnqueueEvents(SqliteConnection db, SqliteTransaction tx, string messageId, string recipient, long timestamp)
+    private void EnqueueEvents(SqliteConnection db, SqliteTransaction tx, string messageId, string recipient, long timestamp, bool reissue = false)
     {
         var subscriptions = new List<string>();
         using (var cmd = Command(db, tx, "SELECT id FROM subscriptions WHERE owner=$o AND active=1 AND expires_at>$now", ("$o", recipient), ("$now", Now)))
         using (var reader = cmd.ExecuteReader()) while (reader.Read()) subscriptions.Add(reader.GetString(0));
         foreach (var subscription in subscriptions)
         {
-            var id = "evt_" + Hash(messageId + ":" + subscription);
+            var id = "evt_" + (reissue ? Guid.NewGuid().ToString("N") : Hash(messageId + ":" + subscription));
+            if (reissue)
+            {
+                var previous = Scalar<string>(db, tx, "SELECT id FROM outbox WHERE subscription_id=$sub AND message_id=$msg", ("$sub", subscription), ("$msg", messageId));
+                if (previous is not null) Audit(db, tx, "event.superseded", previous, $"new_event={id}; message={messageId}");
+            }
             var body = JsonSerializer.Serialize(new { eventId = id, name = "inbox.message_available",
                 timestamp = DateTimeOffset.FromUnixTimeSeconds(timestamp).ToString("O"),
                 data = new { message_id = messageId, session_id = recipient }, cursor = (string?)null });
-            Run(db, tx, "INSERT INTO outbox(id,subscription_id,message_id,body,next_attempt) VALUES($id,$sub,$msg,$body,$now)",
+            Run(db, tx, "INSERT INTO outbox(id,subscription_id,message_id,body,next_attempt) VALUES($id,$sub,$msg,$body,$now)" +
+                (reissue ? " ON CONFLICT(subscription_id,message_id) DO UPDATE SET id=excluded.id,body=excluded.body,state='pending',attempts=0,next_attempt=excluded.next_attempt,lease_receipt=NULL,lease_until=NULL,last_status=NULL" : ""),
                 ("$id", id), ("$sub", subscription), ("$msg", messageId), ("$body", body), ("$now", Now));
+            if (reissue) Audit(db, tx, "event.reissued", id, messageId);
         }
     }
     public EventDelivery? ClaimEvent(SecretProtector protector)

@@ -20,7 +20,7 @@ dotnet list src/Switchboard/Switchboard.csproj package --vulnerable --include-tr
 dotnet list src/Switchboard/Switchboard.csproj package --deprecated --include-transitive --format json
 ```
 
-The initial full transitive vulnerability and deprecation queries returned no listed findings, and restore completed without audit warnings. This is a current advisory check, not proof that packages contain no defects. Recheck before deployment and after every update. Dependency updates are proposed by Dependabot and require review; template GitHub Actions are pinned to verified commit SHAs and checkout does not persist credentials.
+Full transitive vulnerability and deprecation queries were repeated for the operator/client slice on 2026-09-30 and returned no listed findings, and restore completed without audit warnings. This is a current advisory check, not proof that packages contain no defects. Recheck before deployment and after every update. Dependency updates are proposed by Dependabot and require review; template GitHub Actions are pinned to verified commit SHAs and checkout does not persist credentials.
 
 Primary references:
 - [Microsoft.Data.Sqlite.Core 10.0.12](https://www.nuget.org/packages/Microsoft.Data.Sqlite.Core/10.0.12)
@@ -35,3 +35,5 @@ Licenses: this repository is MIT; Microsoft provider/abstractions are MIT, MCP S
 The existing GitHub OAuth credential cannot create workflow files. The first push was rejected for missing workflow scope. No permission expansion was attempted; `docs/ci-template.yml` is a reviewed, uninstalled template. Hosted CI has not run. Install it as `.github/workflows/ci.yml` only after the owner authorizes the required workflow access. Local validation remains the current evidence.
 
 Additional local checks: `dotnet nuget verify --all` passed for the three direct packages and native SQLite 3.53.4. The loaded Linux x64 SQLite binary reports version 3.53.4 (source ID `2026-07-24 19:02:57 bf7c7f30031888f4e796e429ab3978879485813aaca6f641c7b33e4e09459bcc`). Signature verification establishes signed package integrity/provenance; it is not a source-code security audit.
+
+Optional real-client acceptance uses an operator-installed official GitHub Copilot CLI, outside the broker dependency graph. The tested 1.0.89 npm installation and integrity/advisory evidence are documented in [Copilot acceptance](copilot.md). No binary or npm dependency is vendored into this repository.

@@ -10,6 +10,10 @@
 
 No harness-specific transport, task lifecycle, commercial schema or calendar semantics are implemented by Switchboard.
 
+## Discover the caller and recipients
+
+`switchboard_session_info` takes no arguments. It returns the authenticated session's ID, harness, project/workspace binding and expiry, plus only active explicitly allowed recipient IDs/harnesses/projects. It never returns credentials/hashes, registers a session or widens a route. Peer workspace paths are not enumerated.
+
 ## Send
 
 Tool: `switchboard_send`
@@ -20,7 +24,7 @@ Use one stable dedupe key for a logical send. Retries must keep all arguments id
 
 ## Read and process
 
-`switchboard_read_inbox({limit: 10})` returns messages for only the authenticated session. Fields: `messageId`, `sender`, `recipient`, `originalRecipient`, `body`, `conversationId`, nullable `parentMessageId`, `hop`, `createdAt`, `expiresAt`, `leaseReceipt`, `attempt`. Timestamps are Unix seconds. Maximum read batch is 50. Receipt is an ephemeral fencing value, not a transferable identity credential.
+`switchboard_read_inbox({limit: 10})` returns messages for only the authenticated session. Fields: `messageId`, `sender`, `recipient`, `originalRecipient`, `body`, `conversationId`, nullable `parentMessageId`, `hop`, `createdAt`, `expiresAt`, `leaseReceipt`, `attempt`. The attempt is cumulative across explicit operator requeues; the broker keeps a separate bounded retry budget for each operator-authorized recovery cycle. Timestamps are Unix seconds. Maximum read batch is 50. Receipt is an ephemeral fencing value, not a transferable identity credential.
 
 `switchboard_ack({message_id, lease_receipt})` marks processing complete. `switchboard_message_status({message_id})` is available only to the original sender and returns state/attempts/processed.
 
