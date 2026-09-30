@@ -1,0 +1,42 @@
+# Architecture and durability
+
+## Data ownership
+
+The broker has five durable concerns: immutable session bindings, exact directed route grants, inbox messages, event subscriptions, and event delivery attempts. Audit records contain identifiers and transitions, not message bodies or tokens. SQLite runs with foreign keys, WAL journaling and FULL synchronization. Each operation opens its own connection and acquires an immediate transaction for related decisions and changes.
+
+A `send` transaction checks current identity and routing, compares a SHA-256 request fingerprint under `(sender session, dedupe key)`, applies bounds, inserts the inbox message, and inserts outbox records for active matching subscriptions. No HTTP calls occur in the transaction. The original recipient is retained independently from the current recipient for audited handover.
+
+Dedupe covers the exact message body string, recipient, parent ID and TTL. A conflicting request under the same key fails. A retry of the same accepted request returns the same message ID. Authorization is rechecked even for a duplicate. If a route or sender has been revoked, retrying an old acceptance cannot be used to bypass that revocation.
+
+## Processing states
+
+`pending -> leased -> processed`
+
+A lease is a bounded processing claim, not an acknowledgement. Reading returns a new unpredictable receipt. A repeat read cannot claim a live lease. Once the lease expires another read can issue a new receipt and increment the attempt. A stale receipt cannot complete a new lease. Repeating the last successfully committed acknowledgement is idempotent.
+
+Expiry, exhaustion and revocation lead to `expired`, `dead` or `revoked`. These records remain for audit and deduplication. A denied route suspends inbox readability until explicitly granted again. Session revocation cancels pending inbound and outbound work.
+
+The broker cannot atomically commit an agent's remote side effect alongside an acknowledgement. A crash between those actions can repeat the side effect. Consumers need their own durable processed-message ledger, idempotent target operation or application outbox.
+
+## Event states
+
+`pending -> leased -> received` is transport delivery only. Transient failures return to pending with exponential backoff (maximum 300 seconds); there are at most eight attempts. Permanent failures or exhaustion become `dead`. `410` also disables the subscription; `413` is not retried. The event ID and body remain unchanged across retries, while each HTTP attempt gets a fresh signing timestamp and signature.
+
+A lease survives process loss, and completion is fenced by its receipt. Before dispatch, subscriptions, sender and recipient sessions, message TTL and exact routing are rechecked. Revoked/unsubscribed/expired work is cancelled. An HTTP request already in flight cannot be unsent; recipients must still use the authenticated inbox/ack path and apply their own permission checks. Callback events contain IDs only, not message text.
+
+## Bounds
+
+Defaults are 128 active messages per inbox, 4,096 globally, 16 KiB per message body, TTL 1 second to 24 hours, 60 accepted sends per sender per rolling minute, and 100,000 retained message records. A full retained store fails closed with backpressure; no automatic deletion weakens dedupe guarantees. Before sustained production use, select and implement an archival/retention policy that preserves idempotency tombstones.
+
+Processing defaults: 60-second leases, eight attempts. Conversation parents must be addressed to the sender. Conversation ID and hop count are server-derived; default maximum is eight hops and 64 messages per conversation. This does not prove a model cannot start a new conversation; sender rate limits, queue bounds and the hard retained-record cap also apply.
+
+HTTP requests are bounded to 64 KiB and 120 requests per authenticated session per minute. Callback verification is limited to four concurrent requests and a bounded five-minute verification cache. At most four active callback subscriptions and 64 retained callback identities are allowed per session. Callback requests time out after 10 seconds.
+
+## Scope limits
+
+- Single-node SQLite, not a multi-region distributed queue
+- No external orchestrator or agent lifecycle management
+- No consumer business-domain data model
+- No broker-mediated exactly-once remote side effects
+- No guaranteed Events replay or ordering
+- No production load benchmark, backup/restore drill or real harness connection yet

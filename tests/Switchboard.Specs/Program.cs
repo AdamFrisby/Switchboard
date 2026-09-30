@@ -1,0 +1,189 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using ModelContextProtocol.Protocol;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection;
+using Switchboard;
+
+var root = Path.Combine(Environment.CurrentDirectory, "artifacts", "specs-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(root);
+var passed = 0;
+void Check(bool condition, string label) { if (!condition) throw new Exception("FAIL: " + label); Console.WriteLine("PASS " + label); passed++; }
+void Denied(Action action, string code, string label) { try { action(); } catch (SwitchboardException e) when (e.Code == code) { Check(true, label); return; } throw new Exception("Expected " + code + ": " + label); }
+var clock = new FakeClock(DateTimeOffset.UtcNow);
+string Token(string id) => "synthetic-test-only-credential-" + id + "-" + new string('x', 32);
+SessionBinding Binding(string id, string project = "project-one", string workspace = "/synthetic/workspace") => new(id, "codex", project, workspace, QueueStore.HashToken(Token(id)), clock.GetUtcNow().AddDays(2).ToUnixTimeSeconds());
+QueueStore Fresh(string name, QueueLimits? limits = null) => new(Path.Combine(root, name + ".db"), clock, limits);
+var store = Fresh("main");
+foreach (var id in new[] { "a", "b", "c", "b2" }) store.RegisterSession(Binding(id));
+store.RegisterSession(Binding("other-project", "project-two", "/synthetic/other"));
+Check(store.Authenticate(Token("a")) == "a", "trusted credential resolves exact session");
+Denied(() => store.Authenticate(Token("unknown")), "unauthorized", "unknown credential denied");
+Denied(() => store.RegisterSession(Binding("a", "project-two")), "immutable_binding", "model cannot rebind existing identity");
+Denied(() => store.Send("a", new("b", "denied", "hello")), "route_denied", "default-deny route");
+store.SetRoute("a", "b", true); store.SetRoute("b", "a", true);
+var sent = store.Send("a", new("b", "one", "hello"));
+Denied(() => store.Send("c", new("b", "one", "hello")), "route_denied", "same harness different session has different rights");
+var duplicate = store.Send("a", new("b", "one", "hello"));
+Check(sent.MessageId == duplicate.MessageId && duplicate.Duplicate, "send dedupe stable identifier");
+Denied(() => store.Send("a", new("b", "one", "tampered")), "dedupe_conflict", "same key changed payload rejected");
+store = Fresh("main");
+Check(store.Send("a", new("b", "one", "hello")).MessageId == sent.MessageId, "dedupe survives restart");
+var inbox = store.ReadInbox("b"); Check(inbox.Count == 1 && inbox[0].Body == "hello", "recipient leases durable message after restart");
+Check(store.ReadInbox("b").Count == 0, "lease prevents concurrent processing claim");
+Denied(() => store.Acknowledge("c", sent.MessageId, inbox[0].LeaseReceipt), "not_found", "other session cannot acknowledge");
+Denied(() => store.Acknowledge("b", sent.MessageId, "wrong"), "stale_lease", "ack requires current lease receipt");
+clock.Advance(TimeSpan.FromSeconds(61));
+var retry = store.ReadInbox("b").Single(); Check(retry.Attempt == 2 && retry.LeaseReceipt != inbox[0].LeaseReceipt, "expired processing lease redelivers at least once");
+Denied(() => store.Acknowledge("b", sent.MessageId, inbox[0].LeaseReceipt), "stale_lease", "old lease fenced after redelivery");
+store.Acknowledge("b", sent.MessageId, retry.LeaseReceipt); store.Acknowledge("b", sent.MessageId, retry.LeaseReceipt);
+Check(store.Status("a", sent.MessageId).Processed, "successful processing ack is idempotent");
+var held = store.Send("a", new("b", "held", "policy change")); store.SetRoute("a", "b", false);
+Check(store.ReadInbox("b").Count == 0, "policy rechecked at delivery"); store.SetRoute("a", "b", true);
+Check(store.Handover("b", "b2") == 1, "explicit successor transfers only pending work");
+Denied(() => store.Authenticate(Token("b")), "unauthorized", "handover revokes predecessor credential");
+Check(store.ReadInbox("b2").Count == 0, "successor does not inherit routing grants");
+store.SetRoute("a", "b2", true);
+var transferred = store.ReadInbox("b2").Single(); Check(transferred.OriginalRecipient == "b" && transferred.Recipient == "b2", "handover preserves original recipient audit identity");
+Denied(() => store.Handover("b2", "other-project"), "invalid_handover", "cross-project successor forbidden");
+store.Revoke("a"); Check(store.ReadInbox("b2").Count == 0, "revocation blocks outstanding messages");
+Denied(() => store.Acknowledge("b2", held.MessageId, transferred.LeaseReceipt), "unauthorized", "revocation checked again at processing ack");
+
+var race = Fresh("race"); race.RegisterSession(Binding("a")); race.RegisterSession(Binding("b")); race.SetRoute("a", "b", true);
+var results = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => Task.Run(() => race.Send("a", new("b", "same", "concurrent")))));
+Check(results.Select(x => x.MessageId).Distinct().Count() == 1 && results.Count(x => !x.Duplicate) == 1, "concurrent duplicate sends create exactly one queue row");
+var reads = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => race.ReadInbox("b"))));
+Check(reads.Sum(x => x.Count) == 1, "concurrent readers acquire one processing lease");
+
+var bounded = Fresh("bounded", new(InboxCapacity: 1, MaxHops: 1, MaxProcessingAttempts: 2));
+bounded.RegisterSession(Binding("a")); bounded.RegisterSession(Binding("b")); bounded.SetRoute("a", "b", true); bounded.SetRoute("b", "a", true);
+var first = bounded.Send("a", new("b", "1", "one"));
+Denied(() => bounded.Send("a", new("b", "2", "two")), "backpressure", "bounded inbox applies backpressure");
+var leased = bounded.ReadInbox("b").Single(); bounded.Acknowledge("b", first.MessageId, leased.LeaseReceipt);
+var reply = bounded.Send("b", new("a", "reply", "response", first.MessageId));
+Denied(() => bounded.Send("a", new("b", "loop", "loop", reply.MessageId)), "loop_budget", "server-derived hop limit prevents conversation loop");
+Denied(() => bounded.Send("b", new("a", "fake-parent", "body", reply.MessageId)), "invalid_parent", "sender cannot claim another inbox as parent");
+var doomed = bounded.Send("a", new("b", "doomed", "unprocessed")); bounded.ReadInbox("b"); clock.Advance(TimeSpan.FromSeconds(61)); bounded.ReadInbox("b"); clock.Advance(TimeSpan.FromSeconds(61)); bounded.ReadInbox("b");
+Check(bounded.Status("a", doomed.MessageId).State == "dead", "poison messages stop after bounded processing retries");
+var expires = bounded.Send("a", new("b", "expiry", "short lived", TtlSeconds: 1)); clock.Advance(TimeSpan.FromSeconds(2));
+Check(bounded.ReadInbox("b").Count == 0 && bounded.Status("a", expires.MessageId).State == "expired", "TTL prevents stale delivery");
+
+var portfolio = Fresh("portfolio");
+for (var i = 0; i < 70; i++) portfolio.RegisterSession(Binding($"agent-{i}", $"project-{i % 15}", $"/synthetic/project-{i % 15}"));
+for (var i = 0; i < 70; i++) portfolio.SetRoute($"agent-{i}", $"agent-{(i + 15) % 70}", true);
+var portfolioReceipts = await Task.WhenAll(Enumerable.Range(0, 70).Select(i => Task.Run(() => portfolio.Send($"agent-{i}", new($"agent-{(i + 15) % 70}", "portfolio-check", "synthetic routing check")))));
+Check(portfolioReceipts.Select(r => r.MessageId).Distinct().Count() == 70, "70 sessions across 15 project bindings can send on explicit routes");
+Denied(() => portfolio.Send("agent-0", new("agent-1", "ungranted", "blocked")), "route_denied", "portfolio scale has no implicit project or harness broadcast");
+var throttled = Fresh("throttle", new(MaxSendsPerMinute: 1, MaxStoredMessages: 2)); throttled.RegisterSession(Binding("a")); throttled.RegisterSession(Binding("b")); throttled.SetRoute("a", "b", true);
+throttled.Send("a", new("b", "first", "first"));
+Denied(() => throttled.Send("a", new("b", "second", "second")), "backpressure", "new root conversations cannot bypass sender rate bound");
+clock.Advance(TimeSpan.FromSeconds(61)); throttled.Send("a", new("b", "second", "second")); clock.Advance(TimeSpan.FromSeconds(61));
+Denied(() => throttled.Send("a", new("b", "third", "third")), "backpressure", "retained record cap prevents unbounded storage growth");
+
+var secret = "whsec_" + Convert.ToBase64String(Enumerable.Range(1, 32).Select(x => (byte)x).ToArray());
+var protector = new SecretProtector(Enumerable.Range(0, 32).Select(x => (byte)x).ToArray());
+var events = Fresh("events"); events.RegisterSession(Binding("a")); events.RegisterSession(Binding("b")); events.SetRoute("a", "b", true);
+var sub = events.SaveVerifiedSubscription("b", "https://callbacks.example.com/inbox", secret, clock.GetUtcNow().AddHours(1).ToUnixTimeSeconds(), protector);
+Check(sub == events.SaveVerifiedSubscription("b", "https://callbacks.example.com/inbox", secret, clock.GetUtcNow().AddHours(1).ToUnixTimeSeconds(), protector), "subscription identity idempotent");
+var eventMessage = events.Send("a", new("b", "event", "private body stays in inbox"));
+var attempt = events.ClaimEvent(protector)!; Check(attempt is not null && !attempt.Body.Contains("private body"), "atomic outbox event carries IDs without message content");
+events.CompleteEvent(attempt!, new(false, true, 503)); clock.Advance(TimeSpan.FromSeconds(3)); events = Fresh("events");
+var afterRestart = events.ClaimEvent(protector)!; Check(afterRestart.Id == attempt!.Id && afterRestart.Attempts == 2, "outbox retry survives restart with stable event ID");
+events.CompleteEvent(afterRestart, new(true, false, 202));
+Check(events.EventState(afterRestart.Id) == "received" && !events.Status("a", eventMessage.MessageId).Processed, "webhook receipt distinct from recipient processing");
+var plainDb = Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(root, "events.db"))); Check(!plainDb.Contains(secret), "callback signing secret encrypted at rest");
+var rotatedSecret = "whsec_" + Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
+events.SaveVerifiedSubscription("b", "https://callbacks.example.com/inbox", rotatedSecret, clock.GetUtcNow().AddHours(1).ToUnixTimeSeconds(), protector);
+events.SaveVerifiedSubscription("b", "https://callbacks.example.com/inbox", rotatedSecret, clock.GetUtcNow().AddHours(1).ToUnixTimeSeconds(), protector);
+events.Send("a", new("b", "rotated", "rotation")); var rotated = events.ClaimEvent(protector)!;
+Check(rotated.Secret == rotatedSecret && rotated.PreviousSecret == secret && rotated.RotationUntil > clock.GetUtcNow().ToUnixTimeSeconds(), "secret rotation retains bounded dual-signature window");
+events.CompleteEvent(rotated, new(false, false, 410));
+events.Send("a", new("b", "gone", "no wake")); Check(events.ClaimEvent(protector) is null, "410 ends subscription without retry");
+events.SaveVerifiedSubscription("b", "https://callbacks.example.com/inbox", secret, clock.GetUtcNow().AddHours(1).ToUnixTimeSeconds(), protector);
+events.Send("a", new("b", "revocation", "no wake")); events.SetRoute("a", "b", false);
+Check(events.ClaimEvent(protector) is null, "routing revocation cancels queued webhook dispatch");
+var cipher = protector.Protect(secret, "purpose-a");
+try { protector.Unprotect(cipher, "purpose-b"); throw new Exception("Purpose binding failed"); } catch (CryptographicException) { Check(true, "encrypted callback secret bound to subscription identity"); }
+var expectedSignature = "v1," + Convert.ToBase64String(HMACSHA256.HashData(Convert.FromBase64String(secret[6..]), Encoding.UTF8.GetBytes("event.123.{\"a\":1}")));
+Check(SafeWebhookTransport.Sign("event", 123, "{\"a\":1}", secret) == expectedSignature, "Standard Webhooks exact bytes signature");
+foreach (var ip in new[] { "127.0.0.1", "10.0.0.1", "169.254.169.254", "192.168.1.1", "100.64.0.1", "198.18.0.1", "192.0.2.1", "::1", "::ffff:127.0.0.1", "fc00::1", "fe80::1", "2001:db8::1", "2002:7f00:1::", "3fff::1" })
+    Check(!SafeWebhookTransport.IsPublicAddress(IPAddress.Parse(ip)), "SSRF blocked " + ip);
+Check(SafeWebhookTransport.IsPublicAddress(IPAddress.Parse("1.1.1.1")) && SafeWebhookTransport.IsPublicAddress(IPAddress.Parse("2606:4700:4700::1111")), "public address classification");
+var safeTransport = new SafeWebhookTransport(new HashSet<string>(["callbacks.example.com"]));
+Denied(() => safeTransport.ValidateUrl("http://callbacks.example.com/a"), "callback_denied", "non-HTTPS callback denied");
+Denied(() => safeTransport.ValidateUrl("https://evil.example/a"), "callback_denied", "unapproved callback host denied");
+Denied(() => SafeWebhookTransport.DecodeSecret("whsec_YQ=="), "invalid_argument", "undersized webhook key rejected");
+
+// Real loopback MCP HTTP transport with synthetic sessions; no external agents or callbacks.
+var policyPath = Path.Combine(root, "synthetic.policy.json");
+await File.WriteAllTextAsync(policyPath, JsonSerializer.Serialize(new OperatorPolicy([Binding("http-a"), Binding("http-b")], [new("http-a", "http-b")], [])));
+var fake = new FakeWebhook();
+await using var app = SwitchboardApp.Build([], new()
+{
+    ["Switchboard:Database"] = Path.Combine(root, "http.db"), ["Switchboard:Policy"] = policyPath,
+    ["Switchboard:EventsEnabled"] = "true", ["Switchboard:WorkerEnabled"] = "false",
+    ["Switchboard:SecretEncryptionKey"] = Convert.ToBase64String(new byte[32]),
+    ["Switchboard:CallbackHosts"] = "callbacks.example.com", ["Logging:LogLevel:Default"] = "Warning"
+}, fake);
+app.Urls.Add("http://127.0.0.1:0"); await app.StartAsync();
+var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+using var client = new HttpClient { BaseAddress = new Uri(address) }; client.DefaultRequestHeaders.Accept.ParseAdd("application/json"); client.DefaultRequestHeaders.Accept.ParseAdd("text/event-stream");
+async Task<JsonElement> Rpc(string token, string method, object? parameters = null, bool v2 = false, bool mismatch = false)
+{
+    var argsNode = parameters is null ? new JsonObject() : JsonSerializer.SerializeToNode(parameters)!;
+    if (v2) argsNode["_meta"] = JsonSerializer.SerializeToNode(new Dictionary<string, object> { [MetaKeys.ProtocolVersion] = "2026-07-28", [MetaKeys.ClientCapabilities] = new { }, [MetaKeys.ClientInfo] = new { name = "synthetic-spec", version = "1" } });
+    using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method, @params = argsNode }) };
+    if (v2)
+    {
+        request.Headers.Add("MCP-Protocol-Version", mismatch ? "2025-11-25" : "2026-07-28"); request.Headers.Add("Mcp-Method", method);
+        if (argsNode["name"] is JsonNode name) request.Headers.Add("Mcp-Name", name.GetValue<string>());
+    }
+    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+    using var response = await client.SendAsync(request); var text = await response.Content.ReadAsStringAsync();
+    if (!response.IsSuccessStatusCode && !mismatch) throw new Exception($"HTTP {(int)response.StatusCode} {method}: {text}");
+    if (text.StartsWith("event:", StringComparison.Ordinal) || text.StartsWith("data:", StringComparison.Ordinal)) text = text.Split('\n').First(x => x.StartsWith("data:", StringComparison.Ordinal))[5..].Trim();
+    return JsonDocument.Parse(text).RootElement.Clone();
+}
+using (var unauthorized = await client.PostAsJsonAsync("/mcp", new { jsonrpc = "2.0", id = 1, method = "tools/list" })) Check(unauthorized.StatusCode == HttpStatusCode.Unauthorized, "HTTP missing authentication denied");
+var discovered = await Rpc(Token("http-a"), "server/discover", v2: true); Check(discovered.GetProperty("result").GetProperty("capabilities").TryGetProperty("events", out _), "MCP2 discovery advertises event support");
+var initialized = await Rpc(Token("http-a"), "initialize", new { protocolVersion = "2025-11-25", capabilities = new { }, clientInfo = new { name = "synthetic-spec", version = "1" } });
+Check(initialized.TryGetProperty("result", out _), "official MCP SDK legacy initialization");
+var toolList = await Rpc(Token("http-a"), "tools/list", new { }); Check(toolList.GetProperty("result").GetProperty("tools").GetArrayLength() == 4, "MCP exposes only four messaging tools, no operator tools");
+var toolSend = await Rpc(Token("http-a"), "tools/call", new { name = "switchboard_send", arguments = new { recipient = "http-b", dedupe_key = "http-one", body = "hello over MCP" } });
+Check(!toolSend.GetProperty("result").TryGetProperty("isError", out var toolError) || !toolError.GetBoolean(), "MCP authenticated tool invokes durable queue");
+var spoofed = await Rpc(Token("http-a"), "events/subscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/x", secret } });
+Check(spoofed.TryGetProperty("error", out _) && fake.Verifications == 0, "event ownership checked before callback verification");
+var subscribed = await Rpc(Token("http-b"), "events/subscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/x", secret } });
+Check(subscribed.TryGetProperty("result", out _) && fake.Verifications == 1, "MCP Events subscription verifies callback before persistence");
+var stopped = await Rpc(Token("http-b"), "events/unsubscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/x" } });
+Check(stopped.TryGetProperty("result", out _), "MCP Events unsubscribe succeeds without signing secret");
+var v2List = await Rpc(Token("http-a"), "tools/list", new { }, v2: true);
+Check(v2List.GetProperty("result").GetProperty("tools").GetArrayLength() == 4, "MCP2 per-request metadata tool catalog");
+var v2Subscription = await Rpc(Token("http-b"), "events/subscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/v2", secret } }, v2: true);
+Check(v2Subscription.TryGetProperty("result", out _), "MCP2 event custom handler accepts per-request metadata");
+var headerMismatch = await Rpc(Token("http-b"), "events/subscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/v2", secret } }, v2: true, mismatch: true);
+Check(headerMismatch.TryGetProperty("error", out _), "SDK rejects MCP2 header/body protocol mismatch on Events");
+fake.FailNext = true;
+var failedVerification = await Rpc(Token("http-b"), "events/subscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/failure", secret } }, v2: true);
+Check(failedVerification.GetProperty("error").GetProperty("code").GetInt32() == -32015 && failedVerification.GetProperty("error").GetProperty("data").GetProperty("reason").GetString() == "challenge_failed", "SDK preserves categorized callback verification error");
+await app.StopAsync();
+Console.WriteLine($"\n{passed} executable specifications passed. Synthetic data: {root}");
+
+sealed class FakeClock(DateTimeOffset now) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => now;
+    public void Advance(TimeSpan amount) => now += amount;
+}
+sealed class FakeWebhook : IWebhookTransport
+{
+    public int Verifications { get; private set; }
+    public bool FailNext { get; set; }
+    public Task VerifyAsync(string subscriptionId, string url, string secret, CancellationToken cancellationToken) { Verifications++; if (FailNext) { FailNext = false; throw new SwitchboardException("challenge_failed", "Synthetic mismatch"); } return Task.CompletedTask; }
+    public Task<WebhookOutcome> SendAsync(EventDelivery delivery, CancellationToken cancellationToken) => Task.FromResult(new WebhookOutcome(true, false, 202));
+}

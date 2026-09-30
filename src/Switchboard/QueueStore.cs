@@ -1,0 +1,229 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+
+namespace Switchboard;
+
+/// <summary>One SQLite transaction owns each state transition. No network I/O inside transactions.</summary>
+public sealed partial class QueueStore
+{
+    private readonly string _connectionString;
+    private readonly TimeProvider _clock;
+    private readonly QueueLimits _limits;
+    private long Now => _clock.GetUtcNow().ToUnixTimeSeconds();
+    public QueueStore(string databasePath, TimeProvider? clock = null, QueueLimits? limits = null)
+    {
+        SQLitePCL.Batteries_V2.Init();
+        _connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false,
+            ForeignKeys = true, DefaultTimeout = 10 }.ToString();
+        _clock = clock ?? TimeProvider.System;
+        _limits = limits ?? new();
+        using var db = Open();
+        Run(db, null, "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;");
+        Run(db, null, """
+            CREATE TABLE IF NOT EXISTS sessions(
+              id TEXT PRIMARY KEY, harness TEXT NOT NULL, project TEXT NOT NULL, workspace TEXT NOT NULL,
+              token_hash TEXT NOT NULL UNIQUE, expires_at INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS routes(
+              sender TEXT NOT NULL REFERENCES sessions(id), recipient TEXT NOT NULL REFERENCES sessions(id),
+              PRIMARY KEY(sender,recipient));
+            CREATE TABLE IF NOT EXISTS messages(
+              id TEXT PRIMARY KEY, sender TEXT NOT NULL REFERENCES sessions(id), recipient TEXT NOT NULL REFERENCES sessions(id),
+              original_recipient TEXT NOT NULL, dedupe_key TEXT NOT NULL, fingerprint TEXT NOT NULL, body TEXT NOT NULL,
+              conversation_id TEXT NOT NULL, parent_id TEXT, hop INTEGER NOT NULL, created_at INTEGER NOT NULL,
+              expires_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
+              lease_receipt TEXT, lease_until INTEGER, UNIQUE(sender,dedupe_key));
+            CREATE INDEX IF NOT EXISTS inbox ON messages(recipient,state,created_at);
+            CREATE INDEX IF NOT EXISTS conversations ON messages(conversation_id);
+            CREATE TABLE IF NOT EXISTS audit(
+              sequence INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, action TEXT NOT NULL,
+              subject TEXT NOT NULL, detail TEXT NOT NULL);
+            """);
+        InitializeEvents(db);
+    }
+    private SqliteConnection Open()
+    {
+        var db = new SqliteConnection(_connectionString);
+        db.Open();
+        Run(db, null, "PRAGMA synchronous=FULL;");
+        return db;
+    }
+    private static SqliteCommand Command(SqliteConnection db, SqliteTransaction? tx, string sql,
+        params (string Name, object? Value)[] parameters)
+    {
+        var cmd = db.CreateCommand(); cmd.CommandText = sql; cmd.Transaction = tx;
+        foreach (var (name, value) in parameters) cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        return cmd;
+    }
+    private static int Run(SqliteConnection db, SqliteTransaction? tx, string sql, params (string, object?)[] p)
+    { using var cmd = Command(db, tx, sql, p); return cmd.ExecuteNonQuery(); }
+    private static T? Scalar<T>(SqliteConnection db, SqliteTransaction? tx, string sql, params (string, object?)[] p)
+    { using var cmd = Command(db, tx, sql, p); var v = cmd.ExecuteScalar(); return v is null or DBNull ? default : (T)Convert.ChangeType(v, typeof(T)); }
+    private static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    public static string HashToken(string token) => Hash(token);
+    private static void ValidId(string value, string field)
+    { if (string.IsNullOrWhiteSpace(value) || value.Length > 160 || value.Any(char.IsControl)) throw new SwitchboardException("invalid_argument", $"Invalid {field}"); }
+    private void Audit(SqliteConnection db, SqliteTransaction tx, string action, string subject, string detail) =>
+        Run(db, tx, "INSERT INTO audit(at,action,subject,detail) VALUES($now,$action,$subject,$detail)",
+            ("$now", Now), ("$action", action), ("$subject", subject), ("$detail", detail));
+    private void Active(SqliteConnection db, SqliteTransaction? tx, string session)
+    {
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE id=$id AND revoked=0 AND expires_at>$now", ("$id", session), ("$now", Now)) != 1)
+            throw new SwitchboardException("unauthorized", "Session is unavailable or expired");
+    }
+    private void Route(SqliteConnection db, SqliteTransaction tx, string sender, string recipient)
+    {
+        Active(db, tx, sender); Active(db, tx, recipient);
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM routes WHERE sender=$s AND recipient=$r", ("$s", sender), ("$r", recipient)) != 1)
+            throw new SwitchboardException("route_denied", "This exact session route is not allowed");
+    }
+    public string Authenticate(string token)
+    {
+        if (token.Length is < 24 or > 512) throw new SwitchboardException("unauthorized", "Invalid session credential");
+        using var db = Open();
+        return Scalar<string>(db, null, "SELECT id FROM sessions WHERE token_hash=$hash AND revoked=0 AND expires_at>$now",
+            ("$hash", HashToken(token)), ("$now", Now)) ?? throw new SwitchboardException("unauthorized", "Invalid session credential");
+    }
+    // Trusted operator/runner surface ONLY. Never exposed as model-callable tools.
+    public void RegisterSession(SessionBinding binding)
+    {
+        ValidId(binding.Id, "session ID"); ValidId(binding.Harness, "harness");
+        ValidId(binding.Project, "project"); ValidId(binding.Workspace, "workspace");
+        if (binding.TokenHash.Length != 64 || !binding.TokenHash.All(Uri.IsHexDigit) || binding.ExpiresAt <= Now)
+            throw new SwitchboardException("invalid_binding", "Require an existing credential hash and future expiration");
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
+        using var existing = Command(db, tx, "SELECT harness,project,workspace,token_hash,expires_at FROM sessions WHERE id=$id", ("$id", binding.Id));
+        using (var reader = existing.ExecuteReader())
+        {
+            if (reader.Read())
+            {
+                if (reader.GetString(0) != binding.Harness || reader.GetString(1) != binding.Project || reader.GetString(2) != binding.Workspace ||
+                    reader.GetString(3) != binding.TokenHash.ToUpperInvariant() || reader.GetInt64(4) != binding.ExpiresAt)
+                    throw new SwitchboardException("immutable_binding", "Session IDs cannot be rebound or renewed; register a successor");
+                return;
+            }
+        }
+        Run(db, tx, "INSERT INTO sessions(id,harness,project,workspace,token_hash,expires_at) VALUES($id,$h,$p,$w,$t,$e)",
+            ("$id", binding.Id), ("$h", binding.Harness), ("$p", binding.Project), ("$w", binding.Workspace), ("$t", binding.TokenHash.ToUpperInvariant()), ("$e", binding.ExpiresAt));
+        Audit(db, tx, "session.registered", binding.Id, $"{binding.Harness}/{binding.Project}/{binding.Workspace}"); tx.Commit();
+    }
+    public void SetRoute(string sender, string recipient, bool allow)
+    {
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
+        if (allow) { Active(db, tx, sender); Active(db, tx, recipient); }
+        Run(db, tx, allow ? "INSERT OR IGNORE INTO routes VALUES($s,$r)" : "DELETE FROM routes WHERE sender=$s AND recipient=$r", ("$s", sender), ("$r", recipient));
+        Audit(db, tx, allow ? "route.allowed" : "route.denied", sender, recipient); tx.Commit();
+    }
+    public void Revoke(string session)
+    {
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
+        RevokeCore(db, tx, session); Audit(db, tx, "session.revoked", session, ""); tx.Commit();
+    }
+    private void RevokeCore(SqliteConnection db, SqliteTransaction tx, string session)
+    {
+        Run(db, tx, "UPDATE sessions SET revoked=1 WHERE id=$id; DELETE FROM routes WHERE sender=$id OR recipient=$id; UPDATE messages SET state='revoked',lease_receipt=NULL WHERE (sender=$id OR recipient=$id) AND state IN ('pending','leased'); UPDATE subscriptions SET active=0 WHERE owner=$id;", ("$id", session));
+    }
+    public int Handover(string previous, string successor)
+    {
+        if (previous == successor) throw new SwitchboardException("invalid_handover", "Successor must be a different session");
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
+        Active(db, tx, successor);
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions a JOIN sessions b ON a.project=b.project AND a.workspace=b.workspace WHERE a.id=$a AND b.id=$b", ("$a", previous), ("$b", successor)) != 1)
+            throw new SwitchboardException("invalid_handover", "Successor must be explicitly bound to the same project and workspace");
+        var moved = Run(db, tx, "UPDATE messages SET recipient=$b,state='pending',lease_receipt=NULL,lease_until=NULL WHERE recipient=$a AND state IN ('pending','leased') AND expires_at>$now", ("$a", previous), ("$b", successor), ("$now", Now));
+        RevokeCore(db, tx, previous);
+        Audit(db, tx, "session.handover", previous, $"{successor}; moved={moved}; routes not inherited"); tx.Commit(); return moved;
+    }
+    private void Expire(SqliteConnection db, SqliteTransaction tx)
+    {
+        Run(db, tx, "UPDATE messages SET state='expired',lease_receipt=NULL WHERE expires_at<=$now AND state IN ('pending','leased'); UPDATE messages SET state='dead',lease_receipt=NULL WHERE state='leased' AND lease_until<=$now AND attempts>=$max;", ("$now", Now), ("$max", _limits.MaxProcessingAttempts));
+    }
+    public SendReceipt Send(string sender, SendRequest request)
+    {
+        ValidId(request.Recipient, "recipient"); ValidId(request.DedupeKey, "dedupe key");
+        if (string.IsNullOrEmpty(request.Body) || Encoding.UTF8.GetByteCount(request.Body) > _limits.MaxBodyBytes || request.TtlSeconds is < 1 or > 86400)
+            throw new SwitchboardException("invalid_argument", "Body or TTL exceeds bounds");
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
+        Route(db, tx, sender, request.Recipient);
+        var fingerprint = Hash(JsonSerializer.Serialize(request));
+        using (var command = Command(db, tx, "SELECT id,conversation_id,fingerprint FROM messages WHERE sender=$s AND dedupe_key=$d", ("$s", sender), ("$d", request.DedupeKey)))
+        using (var reader = command.ExecuteReader())
+        {
+            if (reader.Read())
+            {
+                if (reader.GetString(2) != fingerprint) throw new SwitchboardException("dedupe_conflict", "Dedupe key reused with a different request");
+                return new(reader.GetString(0), reader.GetString(1), true);
+            }
+        }
+        Expire(db, tx);
+        var id = "msg_" + Guid.NewGuid().ToString("N"); var conversation = id; var hop = 0;
+        if (request.ParentMessageId is not null)
+        {
+            using var cmd = Command(db, tx, "SELECT conversation_id,hop FROM messages WHERE id=$p AND recipient=$s", ("$p", request.ParentMessageId), ("$s", sender));
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read()) throw new SwitchboardException("invalid_parent", "Parent must be a message addressed to this session");
+            conversation = reader.GetString(0); hop = reader.GetInt32(1) + 1;
+        }
+        if (hop > _limits.MaxHops || Scalar<long>(db, tx, "SELECT count(*) FROM messages WHERE conversation_id=$c", ("$c", conversation)) >= _limits.ConversationBudget)
+            throw new SwitchboardException("loop_budget", "Conversation budget exhausted");
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM messages WHERE sender=$s AND created_at>$since", ("$s", sender), ("$since", Now - 60)) >= _limits.MaxSendsPerMinute ||
+            Scalar<long>(db, tx, "SELECT count(*) FROM messages") >= _limits.MaxStoredMessages ||
+            Scalar<long>(db, tx, "SELECT count(*) FROM messages WHERE recipient=$r AND state IN ('pending','leased')", ("$r", request.Recipient)) >= _limits.InboxCapacity ||
+            Scalar<long>(db, tx, "SELECT count(*) FROM messages WHERE state IN ('pending','leased')") >= _limits.GlobalCapacity)
+            throw new SwitchboardException("backpressure", "Queue capacity reached; retry later with the same dedupe key");
+        Run(db, tx, """
+            INSERT INTO messages(id,sender,recipient,original_recipient,dedupe_key,fingerprint,body,conversation_id,parent_id,hop,created_at,expires_at)
+            VALUES($id,$s,$r,$r,$d,$f,$b,$c,$p,$hop,$now,$e)
+            """, ("$id", id), ("$s", sender), ("$r", request.Recipient), ("$d", request.DedupeKey), ("$f", fingerprint), ("$b", request.Body),
+            ("$c", conversation), ("$p", request.ParentMessageId), ("$hop", hop), ("$now", Now), ("$e", Now + request.TtlSeconds));
+        EnqueueEvents(db, tx, id, request.Recipient, Now);
+        Audit(db, tx, "message.accepted", id, $"{sender}->{request.Recipient}"); tx.Commit();
+        return new(id, conversation, false);
+    }
+    public IReadOnlyList<InboxMessage> ReadInbox(string recipient, int limit = 10)
+    {
+        if (limit is < 1 or > 50) throw new SwitchboardException("invalid_argument", "Limit must be 1..50");
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: false); Active(db, tx, recipient); Expire(db, tx);
+        var messages = new List<InboxMessage>();
+        using (var cmd = Command(db, tx, """
+            SELECT m.id,m.sender,m.recipient,m.original_recipient,m.body,m.conversation_id,m.parent_id,m.hop,m.created_at,m.expires_at,m.attempts
+            FROM messages m JOIN routes r ON r.sender=m.sender AND r.recipient=m.recipient
+            JOIN sessions s ON s.id=m.sender AND s.revoked=0 AND s.expires_at>$now
+            WHERE m.recipient=$r AND (m.state='pending' OR (m.state='leased' AND m.lease_until<=$now))
+            AND m.attempts<$max ORDER BY m.created_at,m.id LIMIT $limit
+            """, ("$now", Now), ("$r", recipient), ("$max", _limits.MaxProcessingAttempts), ("$limit", limit)))
+        using (var reader = cmd.ExecuteReader()) while (reader.Read())
+            messages.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetInt32(7), reader.GetInt64(8), reader.GetInt64(9), Guid.NewGuid().ToString("N"), reader.GetInt32(10) + 1));
+        foreach (var m in messages) Run(db, tx, "UPDATE messages SET state='leased',attempts=attempts+1,lease_receipt=$lease,lease_until=$until WHERE id=$id", ("$lease", m.LeaseReceipt), ("$until", Now + _limits.LeaseSeconds), ("$id", m.MessageId));
+        tx.Commit(); return messages;
+    }
+    public void Acknowledge(string recipient, string messageId, string leaseReceipt)
+    {
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: false); Active(db, tx, recipient);
+        using var cmd = Command(db, tx, "SELECT sender,state,lease_receipt,lease_until,expires_at FROM messages WHERE id=$id AND recipient=$r", ("$id", messageId), ("$r", recipient));
+        string sender, state, receipt; long until, expires;
+        using (var reader = cmd.ExecuteReader())
+        {
+            if (!reader.Read()) throw new SwitchboardException("not_found", "Message unavailable");
+            sender = reader.GetString(0); state = reader.GetString(1); receipt = reader.IsDBNull(2) ? "" : reader.GetString(2);
+            until = reader.IsDBNull(3) ? 0 : reader.GetInt64(3); expires = reader.GetInt64(4);
+        }
+        Route(db, tx, sender, recipient);
+        if (receipt.Length == 0 || receipt != leaseReceipt) throw new SwitchboardException("stale_lease", "Lease receipt does not match");
+        if (state == "processed") return; // Same receipt is idempotent after successful processing.
+        if (state != "leased" || until <= Now || expires <= Now) throw new SwitchboardException("stale_lease", "Lease expired; read again");
+        Run(db, tx, "UPDATE messages SET state='processed' WHERE id=$id", ("$id", messageId));
+        Audit(db, tx, "message.processed", messageId, recipient); tx.Commit();
+    }
+    public MessageStatus Status(string sender, string messageId)
+    {
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: false); Active(db, tx, sender); Expire(db, tx);
+        using var cmd = Command(db, tx, "SELECT state,attempts FROM messages WHERE id=$id AND sender=$s", ("$id", messageId), ("$s", sender));
+        using var reader = cmd.ExecuteReader();
+        if (!reader.Read()) throw new SwitchboardException("not_found", "Message unavailable");
+        var state = reader.GetString(0); var result = new MessageStatus(messageId, state, reader.GetInt32(1), state == "processed");
+        reader.Close(); tx.Commit(); return result;
+    }
+}

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "parameters": "--vulnerable --include-transitive",
+  "sources": [
+    "https://api.nuget.org/v3/index.json"
+  ],
+  "projects": [
+    {
+      "path": "src/Switchboard/Switchboard.csproj"
+    }
+  ],
+  "reviewedAt": "2026-09-30"
+}
