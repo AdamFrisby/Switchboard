@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,6 +27,12 @@ internal static class NativeCopilotCases
             ["Switchboard:Database"] = database, ["Switchboard:EventsEnabled"] = "false", ["Logging:LogLevel:Default"] = "Warning"
         });
         app.Urls.Add("http://127.0.0.1:0");
+        var omitLifecycle = false;
+        app.Use(async (context, next) =>
+        {
+            if (omitLifecycle) context.Response.OnStarting(() => { context.Response.Headers.Remove("Switchboard-Session-Lifecycle"); return Task.CompletedTask; });
+            await next();
+        });
         await app.StartAsync();
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         var endpoint = new Uri(address + "/mcp");
@@ -49,6 +56,7 @@ internal static class NativeCopilotCases
             new(path ?? executable, binding ?? launch, s.Id, s.Token, broker ?? endpoint,
                 JsonSerializer.Serialize(new { mode, marker = Path.Combine(root, s.Id + ".started") }), provider ?? Provider(),
                 TimeSpan.FromSeconds(3), duration ?? TimeSpan.FromSeconds(6));
+        bool Closed(string id) => queue.ListSessions().Single(s => s.Id == id).Status == "closed";
         bool Revoked(string id) => queue.ListSessions().Single(s => s.Id == id).Status == "revoked";
         async Task Denied(Func<Task> action, string code, string label)
         {
@@ -112,7 +120,7 @@ internal static class NativeCopilotCases
             {
                 var output = new StringWriter(); var errors = new StringWriter();
                 var result = await runner.RunAsync(output, errors);
-                check(result.ExitCode == 0 && result.RevocationConfirmed && Revoked(normal.Id), "normal fake native child exit revokes its exact owned principal");
+                check(result.ExitCode == 0 && result.ClosureConfirmed && result.SameInstanceConfirmed && Closed(normal.Id), "normal fake native child exit closes its exact owned principal");
                 check(output.ToString().Contains("FAKE_NATIVE_OK", StringComparison.Ordinal) && errors.ToString().Contains("FAKE_STDERR_OK", StringComparison.Ordinal),
                     "native output is relayed and anonymous inherited MCP descriptor is readable by the child");
                 check(output.ToString().Contains("FIVE_TOOLS_ONLY", StringComparison.Ordinal), "fixed fresh native argv exposes exactly five Switchboard tools");
@@ -145,6 +153,14 @@ internal static class NativeCopilotCases
                 check(Revoked(remoteMismatch.Id) && !File.Exists(Path.Combine(root, remoteMismatch.Id + ".started")), "remote binding mismatch revokes accepted principal before native child launch");
             }
             var missing = Register();
+            var legacyLifecycle = Register(); omitLifecycle = true;
+            try
+            {
+                await using var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(legacyLifecycle));
+                await Denied(() => runner.RunAsync(TextWriter.Null, TextWriter.Null), "native_lifecycle_unsupported", "pre-close broker capability cannot silently launch an async native session");
+                check(Revoked(legacyLifecycle.Id) && !File.Exists(Path.Combine(root, legacyLifecycle.Id + ".started")), "unsupported lifecycle fails before child receives the session credential");
+            }
+            finally { omitLifecycle = false; }
             await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(missing, path: Path.Combine(root, "does-not-exist"))))
             {
                 await Denied(() => runner.RunAsync(TextWriter.Null, TextWriter.Null), "native_launch_failed", "missing native executable fails safely");
@@ -165,7 +181,7 @@ internal static class NativeCopilotCases
             copyStore.RegisterSession(new(copied.Id, copiedBinding.Harness, copiedBinding.Project, copiedBinding.Workspace, QueueStore.HashToken(copied.Token), copiedBinding.ExpiresAt));
             var copiedRunner = NativeCopilotLauncher.AdoptApprovedSession(copyStore, Options(copied));
             {
-                await Denied(() => copiedRunner.RunAsync(TextWriter.Null, TextWriter.Null), "revocation_unconfirmed", "copied local database cannot falsely confirm live broker revocation");
+                await Denied(() => copiedRunner.RunAsync(TextWriter.Null, TextWriter.Null), "closure_unconfirmed", "copied local database cannot falsely confirm live broker revocation");
                 check(!Revoked(copied.Id) && !copiedRunner.RevocationConfirmed, "matching remote profile is not proof that local cleanup targeted the broker database");
                 queue.Revoke(copied.Id);
                 await copiedRunner.DisposeAsync();
@@ -223,20 +239,20 @@ internal static class NativeCopilotCases
             using (var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = database }.ToString()))
             {
                 db.Open(); using var command = db.CreateCommand();
-                command.CommandText = "CREATE TRIGGER native_synthetic_revoke_failure BEFORE UPDATE OF revoked ON sessions BEGIN SELECT RAISE(ABORT, 'synthetic retryable failure'); END";
+                command.CommandText = "CREATE TRIGGER native_synthetic_revoke_failure BEFORE UPDATE OF closed ON sessions BEGIN SELECT RAISE(ABORT, 'synthetic retryable failure'); END";
                 command.ExecuteNonQuery();
                 try
                 {
-                    await Denied(() => retry.RunAsync(TextWriter.Null, TextWriter.Null), "revocation_unconfirmed", "native normal exit never hides unconfirmed registry revocation");
+                    await Denied(() => retry.RunAsync(TextWriter.Null, TextWriter.Null), "closure_unconfirmed", "native normal exit never hides unconfirmed registry closure");
                     check(retry.IsLocallyClosed && !retry.RevocationConfirmed && !Revoked(cleanup.Id), "native local closure and broker revocation are distinct states");
                 }
                 finally { command.CommandText = "DROP TRIGGER native_synthetic_revoke_failure"; command.ExecuteNonQuery(); }
             }
             await retry.DisposeAsync();
-            check(retry.RevocationConfirmed && Revoked(cleanup.Id), "native revocation can be retried after storage recovers");
+            check(retry.ClosureConfirmed && Closed(cleanup.Id), "native closure can be retried after storage recovers");
             var disposed = Register();
             var unstarted = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(disposed)); await unstarted.DisposeAsync();
-            check(Revoked(disposed.Id), "disposing an adopted native principal without launch still revokes it");
+            check(Revoked(disposed.Id) && unstarted.RevocationConfirmed && !unstarted.SameInstanceConfirmed, "unstarted disposal proves current endpoint credential rejection without claiming pinned-instance history");
             check(queue.ListRoutes().Count == 0, "native launcher never generated credentials, registered sessions or granted routes");
         }
         finally

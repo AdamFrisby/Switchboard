@@ -8,13 +8,13 @@ Independent review found and closed two recovery defects: exhausted handovers co
 
 ## Operator and standalone client slice
 
-The current local Release build passes **169 core specifications and 72 standalone assertions**, with zero warnings/errors. The operator CLI supports database initialization, exact-session registration, route management, revocation, successor handover, queue diagnostics and explicit dead-letter recovery. No hand-edited policy JSON is required. Registry bootstrap is atomic and one-time; a restart preserves current grants and denials.
+The current local Release build passes **239 core specifications and 127 standalone assertions**, with zero warnings/errors. The operator CLI supports database initialization, exact-session registration, route management, normal closure, security revocation, successor handover, queue diagnostics and explicit dead-letter recovery. No hand-edited policy JSON is required. Registry bootstrap is atomic and one-time; a restart preserves current grants and denials.
 
 Recovery preserves message IDs, dedupe, expiry and cumulative attempts. Operators can inspect retained messages by exact ID or page beyond the latest 100 entries. A read-only MCP tool exposes the caller's trusted binding and permitted recipients. The official C# MCP SDK 2.2.0 client passes a real authenticated discovery/session-info round-trip.
 
 The experimental Codex component passes fake-host and actual loopback MCP tests for exact thread/generation isolation, required host workspace evidence, callback replay refusal, startup failure and retryable revocation. It does not launch Codex or supply a native CLI integration. Read-only installed-version/schema checks matched `codex-cli 0.159.0-alpha.7`; no Codex runtime or model turn was run. See [standalone scope](standalone.md).
 
-An independent Tally adapter has passed 78 actual wire/recovery checks against frozen Switchboard `8fabbb4`. Commercial processing, business policy and its durable ledger remain in that adapter, not in the generic queue.
+An independent Tally adapter has passed 90 actual wire/recovery checks against frozen Switchboard `58d3adf` plus the legacy `8fabbb4` compatibility fixture. Commercial processing, business policy and its durable ledger remain in that adapter, not in the generic queue.
 
 The [full process journey](end-to-end.md) now passes 55 assertions plus 18 expected MCP errors in 68 seconds, twice including the literal one-command wrapper. It verifies receiver commit-before-ack recovery with no duplicate effect and real lease timing; cancellation cleanup was also exercised.
 
@@ -28,8 +28,8 @@ An optional Unix-seconds `expires_at` clamps message lifetime independently of d
 
 ## Next bounded validation
 
-1. A separately bounded, free-only Copilot BYOK inference test if approved transport and credential handling are established; the no-key CLI/MCP proof is already complete
-2. Supported operator launch/lifecycle integration that preserves normal CLI workflow, including explicit fork/resume/reconnect policy
+1. Review a separately authorized future provider compatibility probe if needed: the two prior OpenRouter attempts remain unverified/HTTP404 and their admissions are retained without automatic replay
+2. Broader interactive/fork/resume/reconnect support only when trustworthy lifecycle attribution is established; narrow fresh native prompt mode is now implemented
 3. Network-isolated DNS/TLS/socket and redirect tests beyond the verified in-memory callback paths
 4. Backup/restore, disk-full and mid-transaction faults beyond the verified send/lease/ack process-loss cases
 5. Audit/retention controls with preserved dedupe tombstones before sustained production use
@@ -37,3 +37,12 @@ An optional Unix-seconds `expires_at` clamps message lifetime independently of d
 ## Real-host acceptance gates
 
 A real runner requires an approved session issuer, isolated short-lived credentials and trustworthy runtime attribution. ChatGPT additionally needs a host authentication adapter preserving exact session identity, approved reachable TLS endpoint and supported Events subscription/wake behavior. A successful generic MCP handshake does not prove normal native CLI workflow, fork/reconnect semantics or agent wake-on-event. Keep these outcomes explicit rather than calling the whole MVP complete on synthetic evidence alone.
+
+
+## Native standalone asynchronous acceptance
+
+The Linux C# launcher uses the real official Copilot CLI 1.0.89 native prompt mode, trusted exact UUID/project/actual-cwd binding, isolated state, five allowlisted MCP tools and anonymous-pipe configuration. Independent safety review found and fixed copied-store false cleanup confirmation and minimally JSON-escaped credential disclosure; regressions cover both.
+
+Normal success now irreversibly closes the session and preserves accepted outgoing messages. Security cancellation/failure still revokes them. The real CLI/launcher/MCP journey sends a synthetic message, exits, restarts the broker, then has the recipient read and ACK it. Four deterministic loopback provider requests, zero external model calls or provider credentials. This verifies actual transport and native client behavior without claiming live-model inference. SIGTERM separately proves conservative revocation. The operator walkthrough includes exact workspace/config restrictions and recovery paths.
+
+Seventy additional core assertions cover old-session-schema migration, close after credential expiry without deadline extension, current route denial, terminal security revocation, retained/fenced inboxes, single-successor handover, restart and concurrent send/close/ack/revoke/handover outcomes. These changes do not add model-facing tools or timed route grants.

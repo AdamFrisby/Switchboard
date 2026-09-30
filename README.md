@@ -10,7 +10,7 @@ A small C# / SQLite message broker for agent **sessions**, with MCP tools, optio
 - Different sessions in the same harness can have different routing permissions
 - SQLite WAL inbox and atomic event outbox, stable IDs, idempotency fingerprints and processing leases
 - Explicit processing acknowledgement, expiry, backpressure, bounded retries and conversation budgets
-- Revocation and explicit successor handover without inheriting the predecessor's grants
+- Normal closure preserves accepted outgoing work; security revocation cancels it; explicit successor handover inherits no grants
 - Official MCP C# SDK 2.2.0 for HTTP MCP, including 2026-07-28 and legacy tool clients
 - Optional authenticated MCP Events subscriptions, callback verification, encrypted signing secrets and Standard Webhooks delivery
 - Executable synthetic specifications and actual MCP client interoperability checks on loopback
@@ -90,6 +90,6 @@ Clients without Events support call the durable inbox tool. An ordinary MCP conn
 - [Dependency review](docs/dependencies.md)
 - [Security policy and deployment gates](SECURITY.md)
 
-Current validation includes 169 core checks, 72 experimental standalone-bridge checks, the 55-assertion process-isolated SDK journey (plus 18 expected error checks), and 14 real Copilot ACP/MCP checks with a fake provider. A separate Tally adapter has completed synthetic wire/recovery tests against the broker; commercial state stays outside this project. The [Codex bridge](docs/standalone.md) is a synthetic protocol component, not a native CLI launcher. Real-host support and ChatGPT Events wake-up remain separate acceptance gates. CodeyBox, Agnes and JobTrack lifecycle integrations are not implemented.
+Current validation includes 239 core checks, 127 standalone checks (including the native launcher), the 55-assertion process-isolated SDK journey (plus 18 expected error checks), and 14 real Copilot ACP/MCP checks with a fake provider. A separate Tally adapter has completed synthetic wire/recovery tests against the broker; commercial state stays outside this project. The [Codex bridge](docs/standalone.md) is a synthetic protocol component, not a native CLI launcher. The Linux [native Copilot prompt-mode launcher](docs/copilot-native.md) has passed an actual CLI send/exit/broker-restart/later-recipient-read/ACK journey with a deterministic local provider. Interactive/fork/resume behavior, live-model completion and ChatGPT Events wake-up remain separate acceptance gates. CodeyBox, Agnes and JobTrack lifecycle integrations are not implemented.
 
 Hosted CI is not installed because the existing GitHub credential lacks workflow permission. Local build/spec results are the current evidence; an uninstalled workflow is provided in `docs/ci-template.yml`.

@@ -34,7 +34,7 @@ dotnet "$BROKER_DLL" admin "$DB" register \
 
 The variable is read only by this operator command; its name and value are not put in the broker's model tool arguments. The broker stores only a SHA-256 hash and the command prints only session metadata. Do not inherit an operator credential into unrelated agent processes or assume an environment variable hides it from model-accessible shells. A trusted bridge must keep its credential outside that execution context.
 
-For a runner that already has a hash, use `--token-hash SHA256` instead. Choose exactly one credential input. CLI expiry defaults to one hour and is limited to 24 hours; `--expires-at` accepts a future ISO8601 time instead of TTL. Repeating an exact binding is harmless, but a different binding or expiry under the same ID is rejected. An expired or revoked ID cannot be reactivated this way. Use a new approved session and explicit handover.
+For a runner that already has a hash, use `--token-hash SHA256` instead. Choose exactly one credential input. CLI expiry defaults to one hour and is limited to 24 hours; `--expires-at` accepts a future ISO8601 time instead of TTL. Repeating an exact binding is harmless, but a different binding or expiry under the same ID is rejected. An expired, closed or revoked ID cannot be reactivated this way. Use a new approved session and explicit handover.
 
 **This command does not prove a Codex conversation owns that session.** A normal shared MCP config can reuse a token across conversations. [Client setup](clients.md) separates generic HTTP transport from the exact-session adapter requirement; real Codex/ChatGPT activation remains a verified pilot step.
 
@@ -78,16 +78,19 @@ The same message ID, body, dedupe identity, original expiry and cumulative deliv
 
 For active Events subscribers, requeue emits a new logical wake-up event while keeping the message ID. Its retries retain that new event ID. Superseded transport attempts cannot overwrite the fresh wake-up; transitions remain in the audit log. An expired or revoked request needs a new authorized application decision, not a silent TTL extension.
 
-## 6. Replace or revoke sessions
+## 6. Close, replace or revoke sessions
 
 ```sh
+dotnet "$BROKER_DLL" admin "$DB" close "$SESSION"
 dotnet "$BROKER_DLL" admin "$DB" handover "$PREVIOUS_SESSION" "$SUCCESSOR_SESSION"
 dotnet "$BROKER_DLL" admin "$DB" revoke "$SESSION"
 ```
 
-Provision the successor first, bound to the same verified project/workspace. Handover moves only pending/live-leased incoming messages, invalidates old receipts and revokes the predecessor. It does not copy routes or callback subscriptions. Grant the successor only the routes it needs. Attempt budgets remain bounded; an exhausted transferred message becomes dead. Processed/expired/dead/revoked messages are not automatically resurrected.
+Normal `close` irreversibly disables credential authentication, new sends, reads, ACKs, status queries and callbacks, and removes unusable routes into that closed recipient. Outgoing routes remain for already accepted messages: those messages keep their original sender, body, IDs and deadlines and remain deliverable while the recipient is active, the route is allowed and the sender has not been explicitly revoked. Credential expiry does not shorten those accepted messages after close. There is no timed route-grant feature in this version; current route denial and the immutable message deadline remain separate controls. Close never renews either credential or message lifetime. Its retained inbox is inaccessible except through an explicit successor handover.
 
-Explicit revoke cancels pending inbound and outbound work and stops subscriptions. If preserving work for a successor is intended, hand over before cancelling the predecessor's queue.
+Provision the successor first, bound to the same verified project/workspace. Handover moves only unexpired pending/live-leased incoming messages, invalidates old receipts and closes the predecessor. **Changed lifecycle semantics:** active-predecessor handover now preserves accepted outgoing work instead of security-revoking it. It never copies routes or callback subscriptions. Grant the successor only the routes it needs; accepted messages from an already closed sender can receive an explicit operator route without re-enabling that sender's tools. One durable successor is recorded: a repeated identical handover is a no-op, and a competing successor is rejected. `sessions` exposes that recorded successor after restart. A revoked predecessor cannot be handed over. Attempt budgets remain bounded; exhausted transferred work becomes dead. Processed/expired/dead/revoked messages are not resurrected. Existing successor subscriptions are not automatically replayed for transferred work; read the durable inbox as the recovery path.
+
+Explicit revoke cancels pending inbound and outbound work and stops subscriptions. If preserving work for a successor is intended, close or hand over before cancelling the predecessor's queue. Close/send/read/ack/handover/revoke decisions serialize in SQLite transactions. A late normal close cannot restore a revoked session. If handover commits before a later predecessor revoke, transferred inbox rows already belong to the successor; revoking the predecessor does not undo that committed transfer.
 
 ## Optional one-time policy bootstrap
 

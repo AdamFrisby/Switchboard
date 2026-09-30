@@ -18,6 +18,7 @@ public static class OperatorCli
           switchboard admin DATABASE routes
           switchboard admin DATABASE route SENDER RECIPIENT allow|deny
           switchboard admin DATABASE revoke SESSION
+          switchboard admin DATABASE close SESSION
           switchboard admin DATABASE handover PREVIOUS SUCCESSOR
           switchboard admin DATABASE status
           switchboard admin DATABASE messages [--recipient SESSION] [--state dead] [--limit 20] [--body]
@@ -98,6 +99,8 @@ public static class OperatorCli
                 case "revoke" when args.Length == 3:
                     if (!store.ListSessions().Any(s => s.Id == args[2])) throw new SwitchboardException("not_found", "Unknown session; inspect the registry before revoking");
                     store.Revoke(args[2]); result = new { session = args[2], revoked = true }; break;
+                case "close" when args.Length == 3:
+                    store.CloseSession(args[2]); result = store.ListSessions().Single(s => s.Id == args[2]); break;
                 case "handover" when args.Length == 4:
                     result = new { previous = args[2], successor = args[3], moved = store.Handover(args[2], args[3]), routesInherited = false }; break;
                 case "status" when args.Length == 2: result = store.Overview(); break;

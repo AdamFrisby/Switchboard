@@ -27,6 +27,8 @@ public sealed class BrokerToolClient : IBrokerTools, IDisposable
     private long _nextId;
     private readonly string? _expectedInstance;
     public string? InstanceId { get; private set; }
+    public string? RejectedCredentialState { get; private set; }
+    public bool SupportsSessionClose { get; private set; }
 
     public BrokerToolClient(Uri endpoint, string credential, string? expectedInstance = null)
     {
@@ -118,6 +120,10 @@ public sealed class BrokerToolClient : IBrokerTools, IDisposable
         InstanceId = instanceValues.Length == 1 && Guid.TryParseExact(instanceValues[0], "N", out _) ? instanceValues[0] : null;
         if (_expectedInstance is not null && InstanceId != _expectedInstance)
             throw new BridgeException("broker_instance_changed", "Configured broker instance changed or did not identify itself");
+        var states = response.Headers.TryGetValues("Switchboard-Credential-State", out var stateHeader) ? stateHeader.ToArray() : [];
+        RejectedCredentialState = states.Length == 1 && states[0] is "closed" or "revoked" ? states[0] : null;
+        var lifecycle = response.Headers.TryGetValues("Switchboard-Session-Lifecycle", out var lifecycleHeader) ? lifecycleHeader.ToArray() : [];
+        SupportsSessionClose = lifecycle.Length == 1 && lifecycle[0] == "close-v1";
         // Do not relay raw transport bodies or exception text into the model: they may contain secrets.
         if (response.StatusCode == HttpStatusCode.Unauthorized)
             throw new BridgeException("broker_unauthorized", "Broker rejected the session credential (HTTP 401)");

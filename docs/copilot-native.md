@@ -20,7 +20,7 @@ Both tests use fresh synthetic Git workspaces and isolated HOME/COPILOT_HOME. Th
 
 ## Why the initial launcher mode is narrow
 
-The initial candidate is **one fresh native prompt-mode invocation per exact broker session**, with an operator-selected UUID/project/workspace, explicit routes, isolated state and revoke-on-exit. No replacement terminal interface is needed. Resume, `/new`, `/clear`, fork, remote attach and inherited subagents must not silently reuse its registration. A new runtime requires its own approved binding; pending work uses explicit broker handover.
+The initial candidate is **one fresh native prompt-mode invocation per exact broker session**, with an operator-selected UUID/project/workspace, explicit routes, isolated state, normal close on success and security revocation on failure/cancellation. No replacement terminal interface is needed. Resume, `/new`, `/clear`, fork, remote attach and inherited subagents must not silently reuse its registration. A new runtime requires its own approved binding; pending work uses explicit broker handover.
 
 Interactive exploration observed `/clear` replacing the UUID and a fork receiving another UUID with `source=resume`. Some switches did not emit an end event for the previous session. The automated terminal experiment did not complete every lifecycle transition reliably, so full interactive support remains unverified.
 
@@ -28,7 +28,7 @@ The [official hook reference](https://docs.github.com/en/copilot/reference/hooks
 
 The C# launcher now validates its local and actual MCP binding before starting the child, passes MCP configuration through an inherited anonymous pipe, clears inherited environment, uses isolated state, refuses unsupported lifecycle flags and auto-loaded project configuration, and exposes unconfirmed cleanup. A forced launcher kill cannot execute its finalizer; finite session expiry and explicit operator revocation remain necessary. Child-tree termination is best effort, not an OS sandbox against deliberately detached descendants.
 
-Cleanup checks both local storage and an actual HTTP 401 from the exact configured `/mcp` endpoint, with redirects/proxies/cookies disabled. A public per-process broker nonce is captured during authenticated preflight and must match on cleanup; it is correlation evidence, not authentication. A copied database, broker replacement/restart, unavailable transport, missing nonce or a different HTTP error cannot be reported as confirmed cleanup. A restarted broker may be safe, but the operator must verify it; an older broker without this nonce is unsupported by native mode. Generic MCP clients remain compatible.
+Cleanup checks both local storage and an actual HTTP 401 from the exact configured `/mcp` endpoint, with redirects/proxies/cookies disabled. The response reports only `closed` or `revoked` for the exact matching rejected credential, never identity or message data; this distinguishes ordinary completion from security cancellation. A public per-process broker nonce is captured during authenticated preflight and must match on cleanup; it is correlation evidence, not authentication. A copied database, broker replacement/restart, unavailable transport, missing nonce or a different HTTP error cannot be reported as confirmed cleanup. A restarted broker may be safe, but the operator must verify it; an older broker without this nonce or its advertised `close-v1` lifecycle capability is unsupported by native mode. Generic MCP clients remain compatible. If cleanup occurs before any authenticated preflight, it proves only current endpoint credential rejection; `sameInstanceConfirmed` is false. It never claims an earlier instance was pinned.
 
 ## C# launcher acceptance milestone
 
@@ -38,9 +38,9 @@ DOTNET_ROOT=/absolute/path/to/dotnet-root \
 python3 scripts/copilot_launcher_journey.py --copilot /absolute/path/to/copilot --dotnet /absolute/path/to/dotnet
 ```
 
-The second command verifies the real C# executable, actual native Copilot and broker, with three deterministic local provider requests: one exact-session `session_info` tool cycle, then a separate interrupted invocation. It checks normal exit and SIGTERM authority cleanup. It never reads a provider key or invokes an external model. Synthetic executable specs additionally cover killed children, startup failure, timeout, split-secret output, mismatched project/workspace/remote binding, and retryable storage cleanup.
+The second command verifies the real C# executable, actual native Copilot and broker, with four deterministic local provider requests: exact-session `session_info`, durable send, final completion, then a separate interrupted invocation. After normal sender exit it restarts the broker, reads the accepted message using the recipient's real MCP client, and acknowledges processing. It separately checks SIGTERM security revocation. It never reads a provider key or invokes an external model. Synthetic executable specs additionally cover killed children, startup failure, timeout, split-secret output, mismatched project/workspace/remote binding, and retryable storage cleanup.
 
-The current implementation revokes on every exit, which also cancels pending messages. This is a safety milestone, **not yet the asynchronous standalone MVP**: accepted outgoing work must survive ordinary successful completion under a separate closed-session lifecycle. Explicit security revocation must continue cancelling it. Do not rely on fire-and-forget delivery from this milestone.
+A successful native exit irreversibly **closes** the session: its credential stops working, but already accepted outgoing messages remain deliverable under their frozen deadlines and current route/recipient checks. A failed, canceled, timed-out or killed child instead triggers **security revocation**, cancelling pending work conservatively. Killing the launcher itself with SIGKILL cannot execute either transition; finite credential expiry and explicit operator recovery remain necessary. No live OpenRouter model success is claimed.
 
 ## Trusted launch inputs and workspace restriction
 
@@ -51,3 +51,35 @@ For the initial mode, use a dedicated messaging directory with no auto-loaded Co
 A project label such as `Switchboard` is an operator-owned grouping label, **not proof the process runs in that source repository**. If the actual messaging cwd is `/work/messaging/session-a`, register that path, not `/work/source/Switchboard`. A different actual cwd requires a new binding. A clean messaging workspace intentionally does not grant source-repository access. Use separate approved OS isolation if a hostile repository or same-user process must be contained.
 
 No real grants or user-workspace execution are created by these acceptance tests. Interactive/resume/fork/attach/subagent operation remains outside the supported identity guarantee.
+
+
+## Operator acceptance walkthrough
+
+1. Build and initialize/start the broker using the [operator guide](identity-and-operations.md). Keep its database outside agent-writable filesystems. Native mode requires the current instance-identifying broker on an exact literal-loopback `/mcp` URL.
+2. Choose a fresh canonical lowercase UUID and a clean actual messaging directory. Obtain the operator's approved session-specific credential and explicit provider setup; this launcher never creates credentials or permanent grants. Registration uses the exact UUID, `--harness copilot-native`, the project label and actual canonical directory (command below). The credential lifetime must exceed the selected startup/runtime bounds plus ten seconds, and cannot exceed 24 hours.
+3. Grant only the required exact directed routes to already approved recipient sessions. A label, directory or shared harness gives no implicit route. Replies need a separately granted route to an active session; a closed sender cannot receive new messages.
+4. With the already approved session credential in `APPROVED_SESSION_CREDENTIAL` and documented BYOK values in the operator process environment, run:
+
+```sh
+dotnet "$BROKER_DLL" admin "$DB" register \
+  --id "$EXACT_SESSION_ID" --harness copilot-native \
+  --project "$PROJECT_LABEL" --workspace "$ACTUAL_MESSAGING_DIRECTORY" \
+  --token-env APPROVED_SESSION_CREDENTIAL --ttl-minutes 60
+
+dotnet "$BROKER_DLL" admin "$DB" route "$EXACT_SESSION_ID" "$RECIPIENT_SESSION_ID" allow
+
+dotnet src/Switchboard.Standalone/bin/Release/net10.0/Switchboard.Standalone.dll copilot \
+  --database "$DB" --copilot "$APPROVED_COPILOT_EXECUTABLE" \
+  --session "$EXACT_SESSION_ID" --project "$PROJECT_LABEL" --workspace "$ACTUAL_MESSAGING_DIRECTORY" \
+  --broker http://127.0.0.1:5080/mcp --token-env APPROVED_SESSION_CREDENTIAL \
+  --timeout-seconds 600 --prompt "Use Switchboard to send the approved message to the permitted recipient, using a stable dedupe key."
+```
+
+BYOK input names are `COPILOT_PROVIDER_BASE_URL`, `COPILOT_PROVIDER_TYPE`, `COPILOT_PROVIDER_WIRE_API`, `COPILOT_MODEL` or `COPILOT_PROVIDER_MODEL_ID`, and both `COPILOT_PROVIDER_MAX_PROMPT_TOKENS` and `COPILOT_PROVIDER_MAX_OUTPUT_TOKENS`. HTTPS additionally requires one existing `COPILOT_PROVIDER_API_KEY` or `COPILOT_PROVIDER_BEARER_TOKEN`; loopback deterministic providers need no key. Supported optional values are `COPILOT_PROVIDER_WIRE_MODEL` and `COPILOT_PROVIDER_AZURE_API_VERSION`. Provider commands, custom headers and transport overrides are refused rather than silently selecting another identity. Existing GitHub tokens and unrelated environment are not inherited.
+
+5. Inspect `admin "$DB" sessions` and `admin "$DB" messages --recipient "$RECIPIENT_SESSION_ID"`. Successful exit should show the sender `closed`, and the recipient may read/ack accepted outgoing work later, even after broker restart. Expiry and current routing still apply. Provider/model output alone is not a processing acknowledgement.
+6. For a new run, provision a fresh approved UUID and credential. To transfer an old session's pending inbox, use explicit same-project/workspace `handover` and successor-specific routes. Never reuse or reactivate a closed UUID.
+
+If an auto-loaded configuration is refused, the error names its exact source. Use another clean directory and bind its real path; do not relabel the source repository's path or edit/delete its configuration to satisfy the launcher. Ordinary source/README files are allowed, but the directory check is not a sandbox: repository Git configuration may execute helpers in a trusted CLI. Use an approved OS boundary for adversarial workspaces.
+
+For `closure_unconfirmed` or `revocation_unconfirmed`, inspect the **actual configured broker's** database and exact session before another run. Normal closure may be completed with `admin DATABASE close SESSION`; explicit `revoke` additionally cancels accepted work. A broker restart changes its instance nonce, so automatic same-instance confirmation deliberately fails even if local storage already disabled the credential. Do not treat that uncertainty as permission to replay a model request.

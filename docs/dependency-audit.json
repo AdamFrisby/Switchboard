@@ -6,8 +6,20 @@
   ],
   "projects": [
     {
+      "path": "src/Switchboard.Standalone/Switchboard.Standalone.csproj"
+    },
+    {
       "path": "src/Switchboard/Switchboard.csproj"
+    },
+    {
+      "path": "tests/Switchboard.EndToEnd/Switchboard.EndToEnd.csproj"
+    },
+    {
+      "path": "tests/Switchboard.Specs/Switchboard.Specs.csproj"
+    },
+    {
+      "path": "tests/Switchboard.Standalone.Specs/Switchboard.Standalone.Specs.csproj"
     }
   ],
-  "reviewedAt": "2026-09-30"
+  "reviewedAt": "2026-09-30T21:20:00Z"
 }

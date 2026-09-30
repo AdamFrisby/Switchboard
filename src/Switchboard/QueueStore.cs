@@ -34,7 +34,8 @@ public sealed partial class QueueStore
         Run(db, null, """
             CREATE TABLE IF NOT EXISTS sessions(
               id TEXT PRIMARY KEY, harness TEXT NOT NULL, project TEXT NOT NULL, workspace TEXT NOT NULL,
-              token_hash TEXT NOT NULL UNIQUE, expires_at INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
+              token_hash TEXT NOT NULL UNIQUE, expires_at INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0,
+              closed INTEGER NOT NULL DEFAULT 0, successor_id TEXT REFERENCES sessions(id));
             CREATE TABLE IF NOT EXISTS routes(
               sender TEXT NOT NULL REFERENCES sessions(id), recipient TEXT NOT NULL REFERENCES sessions(id),
               PRIMARY KEY(sender,recipient));
@@ -59,6 +60,11 @@ public sealed partial class QueueStore
         {
             Run(db, migration, "ALTER TABLE messages ADD COLUMN delivery_attempts INTEGER NOT NULL DEFAULT 0; UPDATE messages SET delivery_attempts=attempts");
         }
+        var sessionColumns = new HashSet<string>(StringComparer.Ordinal);
+        using (var cmd = Command(db, migration, "PRAGMA table_info(sessions)"))
+        using (var reader = cmd.ExecuteReader()) while (reader.Read()) sessionColumns.Add(reader.GetString(1));
+        if (!sessionColumns.Contains("closed")) Run(db, migration, "ALTER TABLE sessions ADD COLUMN closed INTEGER NOT NULL DEFAULT 0");
+        if (!sessionColumns.Contains("successor_id")) Run(db, migration, "ALTER TABLE sessions ADD COLUMN successor_id TEXT REFERENCES sessions(id)");
         migration.Commit();
     }
     private SqliteConnection Open()
@@ -88,12 +94,21 @@ public sealed partial class QueueStore
             ("$now", Now), ("$action", action), ("$subject", subject), ("$detail", detail));
     private void Active(SqliteConnection db, SqliteTransaction? tx, string session)
     {
-        if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE id=$id AND revoked=0 AND expires_at>$now", ("$id", session), ("$now", Now)) != 1)
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE id=$id AND revoked=0 AND closed=0 AND expires_at>$now", ("$id", session), ("$now", Now)) != 1)
             throw new SwitchboardException("unauthorized", "Session is unavailable or expired");
     }
-    private void Route(SqliteConnection db, SqliteTransaction tx, string sender, string recipient)
+    private void AcceptedSender(SqliteConnection db, SqliteTransaction? tx, string sender)
     {
-        Active(db, tx, sender); Active(db, tx, recipient);
+        // Closing disables the credential, not an already accepted message's separate deadline.
+        // Explicit security revocation always wins. This is never used to authorize new Send.
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE id=$id AND revoked=0 AND (closed=1 OR expires_at>$now)",
+            ("$id", sender), ("$now", Now)) != 1)
+            throw new SwitchboardException("unauthorized", "Accepted message sender is unavailable or revoked");
+    }
+    private void Route(SqliteConnection db, SqliteTransaction tx, string sender, string recipient, bool accepted = false)
+    {
+        if (accepted) AcceptedSender(db, tx, sender); else Active(db, tx, sender);
+        Active(db, tx, recipient);
         if (Scalar<long>(db, tx, "SELECT count(*) FROM routes WHERE sender=$s AND recipient=$r", ("$s", sender), ("$r", recipient)) != 1)
             throw new SwitchboardException("route_denied", "This exact session route is not allowed");
     }
@@ -101,8 +116,15 @@ public sealed partial class QueueStore
     {
         if (token.Length is < 24 or > 512) throw new SwitchboardException("unauthorized", "Invalid session credential");
         using var db = Open();
-        return Scalar<string>(db, null, "SELECT id FROM sessions WHERE token_hash=$hash AND revoked=0 AND expires_at>$now",
+        return Scalar<string>(db, null, "SELECT id FROM sessions WHERE token_hash=$hash AND revoked=0 AND closed=0 AND expires_at>$now",
             ("$hash", HashToken(token)), ("$now", Now)) ?? throw new SwitchboardException("unauthorized", "Invalid session credential");
+    }
+    internal string? RejectedCredentialState(string token)
+    {
+        if (token.Length is < 24 or > 512) return null;
+        using var db = Open();
+        return Scalar<string>(db, null, "SELECT CASE WHEN revoked=1 THEN 'revoked' WHEN closed=1 THEN 'closed' ELSE NULL END FROM sessions WHERE token_hash=$hash",
+            ("$hash", HashToken(token)));
     }
     // Trusted operator/runner surface ONLY. Never exposed as model-callable tools.
     public void RegisterSession(SessionBinding binding)
@@ -139,7 +161,7 @@ public sealed partial class QueueStore
     public void SetRoute(string sender, string recipient, bool allow)
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
-        if (allow) { Active(db, tx, sender); Active(db, tx, recipient); }
+        if (allow) { AcceptedSender(db, tx, sender); Active(db, tx, recipient); }
         Run(db, tx, allow ? "INSERT OR IGNORE INTO routes VALUES($s,$r)" : "DELETE FROM routes WHERE sender=$s AND recipient=$r", ("$s", sender), ("$r", recipient));
         Audit(db, tx, allow ? "route.allowed" : "route.denied", sender, recipient); tx.Commit();
     }
@@ -152,16 +174,45 @@ public sealed partial class QueueStore
     {
         Run(db, tx, "UPDATE sessions SET revoked=1 WHERE id=$id; DELETE FROM routes WHERE sender=$id OR recipient=$id; UPDATE messages SET state='revoked',lease_receipt=NULL WHERE (sender=$id OR recipient=$id) AND state IN ('pending','leased'); UPDATE subscriptions SET active=0 WHERE owner=$id;", ("$id", session));
     }
+    public void CloseSession(string session)
+    {
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
+        CloseCore(db, tx, session); tx.Commit();
+    }
+    private void CloseCore(SqliteConnection db, SqliteTransaction tx, string session)
+    {
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE id=$id", ("$id", session)) != 1)
+            throw new SwitchboardException("not_found", "Unknown session");
+        // A late successful process exit cannot clear revocation or restore cancelled rows/routes.
+        if (Run(db, tx, "UPDATE sessions SET closed=1 WHERE id=$id AND revoked=0 AND closed=0", ("$id", session)) == 0) return;
+        Run(db, tx, """
+            DELETE FROM routes WHERE recipient=$id;
+            UPDATE subscriptions SET active=0 WHERE owner=$id;
+            UPDATE outbox SET state='cancelled',lease_receipt=NULL WHERE subscription_id IN (SELECT id FROM subscriptions WHERE owner=$id) AND state IN ('pending','leased');
+            UPDATE messages SET state=CASE WHEN attempts>=$max THEN 'dead' ELSE 'pending' END,lease_receipt=NULL,lease_until=NULL
+              WHERE recipient=$id AND state='leased';
+            """, ("$id", session), ("$max", _limits.MaxProcessingAttempts));
+        Audit(db, tx, "session.closed", session, "credential disabled; accepted outgoing messages retain original deadlines and routing checks");
+    }
     public int Handover(string previous, string successor)
     {
         if (previous == successor) throw new SwitchboardException("invalid_handover", "Successor must be a different session");
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE id=$id AND revoked=0", ("$id", previous)) != 1)
+            throw new SwitchboardException("unauthorized", "A revoked or unknown predecessor cannot be handed over");
+        var recorded = Scalar<string>(db, tx, "SELECT successor_id FROM sessions WHERE id=$id", ("$id", previous));
+        if (recorded is not null)
+        {
+            if (recorded != successor) throw new SwitchboardException("handover_conflict", "Predecessor already has a different explicit successor");
+            return 0;
+        }
         Active(db, tx, successor);
         if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions a JOIN sessions b ON a.project=b.project AND a.workspace=b.workspace WHERE a.id=$a AND b.id=$b", ("$a", previous), ("$b", successor)) != 1)
             throw new SwitchboardException("invalid_handover", "Successor must be explicitly bound to the same project and workspace");
         var moved = Run(db, tx, "UPDATE messages SET recipient=$b,state=CASE WHEN attempts>=$max THEN 'dead' ELSE 'pending' END,lease_receipt=NULL,lease_until=NULL WHERE recipient=$a AND state IN ('pending','leased') AND expires_at>$now", ("$a", previous), ("$b", successor), ("$now", Now), ("$max", _limits.MaxProcessingAttempts));
-        RevokeCore(db, tx, previous);
-        Audit(db, tx, "session.handover", previous, $"{successor}; moved={moved}; routes not inherited"); tx.Commit(); return moved;
+        CloseCore(db, tx, previous);
+        Run(db, tx, "UPDATE sessions SET successor_id=$b WHERE id=$a", ("$a", previous), ("$b", successor));
+        Audit(db, tx, "session.handover", previous, $"{successor}; moved={moved}; routes not inherited; accepted outgoing preserved"); tx.Commit(); return moved;
     }
     private void Expire(SqliteConnection db, SqliteTransaction tx)
     {
@@ -221,7 +272,7 @@ public sealed partial class QueueStore
         using (var cmd = Command(db, tx, """
             SELECT m.id,m.sender,m.recipient,m.original_recipient,m.body,m.conversation_id,m.parent_id,m.hop,m.created_at,m.expires_at,m.delivery_attempts
             FROM messages m JOIN routes r ON r.sender=m.sender AND r.recipient=m.recipient
-            JOIN sessions s ON s.id=m.sender AND s.revoked=0 AND s.expires_at>$now
+            JOIN sessions s ON s.id=m.sender AND s.revoked=0 AND (s.closed=1 OR s.expires_at>$now)
             WHERE m.recipient=$r AND (m.state='pending' OR (m.state='leased' AND m.lease_until<=$now))
             AND m.attempts<$max ORDER BY m.created_at,m.id LIMIT $limit
             """, ("$now", Now), ("$r", recipient), ("$max", _limits.MaxProcessingAttempts), ("$limit", limit)))
@@ -242,7 +293,7 @@ public sealed partial class QueueStore
             sender = reader.GetString(0); state = reader.GetString(1); receipt = reader.IsDBNull(2) ? "" : reader.GetString(2);
             until = reader.IsDBNull(3) ? 0 : reader.GetInt64(3); expires = reader.GetInt64(4);
         }
-        Route(db, tx, sender, recipient);
+        Route(db, tx, sender, recipient, accepted: true);
         if (receipt.Length == 0 || receipt != leaseReceipt) throw new SwitchboardException("stale_lease", "Lease receipt does not match");
         if (state == "processed") return; // Same receipt is idempotent after successful processing.
         if (state != "leased" || until <= Now || expires <= Now) throw new SwitchboardException("stale_lease", "Lease expired; read again");

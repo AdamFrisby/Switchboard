@@ -2,17 +2,49 @@
 """Real C# launcher + official native Copilot + real MCP; deterministic local provider only."""
 import argparse
 import hashlib
+import http.client
 import json
 import os
+import queue
+import re
 from pathlib import Path
 import signal
 import subprocess
 import threading
 import time
 import uuid
+from urllib.parse import urlsplit
 
 import copilot_guarded_probe as f
 from copilot_native_mcp import final_reply
+
+
+def tool_reply(tool, arguments):
+    base = {"id": "chatcmpl-native-send", "object": "chat.completion.chunk", "created": 0, "model": f.MODEL}
+    choice = {"index": 0, "delta": {"role": "assistant", "tool_calls": [{"index": 0, "id": "call_native_send", "type": "function",
+        "function": {"name": tool["function"]["name"], "arguments": json.dumps(arguments)}}]}, "finish_reason": None}
+    return b"".join(b"data: " + f.encoded({**base, "choices": [item]}) + b"\n\n" for item in
+                    (choice, {"index": 0, "delta": {}, "finish_reason": "tool_calls"})) + b"data: [DONE]\n\n"
+
+
+def call_mcp(address, token, name, arguments):
+    target = urlsplit(address)
+    f.require(target.scheme == "http" and target.hostname == "127.0.0.1", "fixture_literal_loopback_required")
+    connection = http.client.HTTPConnection(target.hostname, target.port, timeout=8)
+    metadata = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {"name": "synthetic-native-receiver", "version": "1"}}
+    request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments, "_meta": metadata}}
+    try:
+        connection.request("POST", "/mcp", f.encoded(request), {"Authorization": "Bearer " + token, "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": name})
+        response = connection.getresponse(); raw = response.read(1048577)
+        f.require(response.status == 200 and len(raw) <= 1048576, "receiver_mcp_response")
+        if response.getheader("Content-Type", "").startswith("text/event-stream"):
+            raw = next(line[6:] for line in raw.splitlines() if line.startswith(b"data: "))
+        result = f.strict_json(raw)["result"]
+        f.require(not result.get("isError"), "receiver_tool_failed")
+        return f.strict_json(result["content"][0]["text"])
+    finally: connection.close()
 
 
 class Child:
@@ -75,10 +107,27 @@ def main():
                                        cwd=fixture.root, capture_output=True, timeout=fixture.remaining(10))
             f.require(completed.returncode == 0, "operator_command_failed")
             return json.loads(completed.stdout)
+        def restart_broker():
+            fixture.broker.kill(); fixture.broker.wait(timeout=3); fixture.broker.stdout.close()
+            env = dict(clean, Switchboard__Database=str(database), Switchboard__EventsEnabled="false", ASPNETCORE_URLS="http://127.0.0.1:0",
+                       Logging__LogLevel__Default="Warning", Logging__LogLevel__Microsoft_Hosting_Lifetime="Information")
+            env["Logging__LogLevel__Microsoft.Hosting.Lifetime"] = "Information"
+            fixture.broker = subprocess.Popen([args.dotnet, str(broker), "serve"], env=env, cwd=fixture.root, stdout=subprocess.PIPE,
+                                              stderr=subprocess.STDOUT, text=True)
+            ready = queue.Queue()
+            def drain():
+                for line in fixture.broker.stdout:
+                    if match := re.search(r"Now listening on: (http://127\.0\.0\.1:\d+)", line): ready.put(match[1])
+            threading.Thread(target=drain, daemon=True).start()
+            fixture.address = ready.get(timeout=fixture.remaining(15))
         for cancel in (False, True):
             identity = str(uuid.uuid4()); token = "synthetic-native-" + uuid.uuid4().hex
             admin("register", "--id", identity, "--harness", "copilot-native", "--project", "synthetic-project",
                   "--workspace", str(fixture.workspace), "--token-hash", hashlib.sha256(token.encode()).hexdigest(), "--ttl-minutes", "10")
+            recipient = str(uuid.uuid4()); recipient_token = "synthetic-receiver-" + uuid.uuid4().hex
+            admin("register", "--id", recipient, "--harness", "synthetic-mcp-client", "--project", "synthetic-project",
+                  "--workspace", str(fixture.workspace), "--token-hash", hashlib.sha256(recipient_token.encode()).hexdigest(), "--ttl-minutes", "10")
+            admin("route", identity, recipient, "allow")
             bridge = f.Bridge(); fixture.bridges.append(bridge)
             env = dict(clean, APPROVED_SYNTHETIC_CREDENTIAL=token, COPILOT_PROVIDER_BASE_URL=bridge.url,
                        COPILOT_PROVIDER_TYPE="openai", COPILOT_PROVIDER_WIRE_API="completions", COPILOT_MODEL=f.MODEL,
@@ -107,16 +156,29 @@ def main():
                 f.require(len(replies) == 1, "one_tool_result_required")
                 profile = f.strict_json(replies[0]["content"])
                 expected = {"id": identity, "harness": "copilot-native", "project": "synthetic-project", "workspace": str(fixture.workspace), "status": "active"}
-                f.require(all(profile["session"].get(k) == v for k, v in expected.items()) and profile["recipients"] == [], "native_binding_mismatch")
-                f.complete(second, final_reply())
+                f.require(all(profile["session"].get(k) == v for k, v in expected.items()) and [r["id"] for r in profile["recipients"]] == [recipient], "native_binding_mismatch")
+                send_tool = next(t for t in tools if t["function"]["name"].endswith("switchboard_send"))
+                f.complete(second, tool_reply(send_tool, {"recipient": recipient, "dedupe_key": "native-async-proof", "body": "synthetic asynchronous message", "ttl_seconds": 90}))
+                third = bridge.pending.get(timeout=fixture.remaining(12))
+                receipts = [m for m in f.strict_json(third["raw"])["messages"] if m.get("role") == "tool" and m.get("tool_call_id") == "call_native_send"]
+                f.require(len(receipts) == 1, "native_send_receipt_required")
+                sent = f.strict_json(receipts[0]["content"])
+                f.require(isinstance(sent.get("messageId"), str), "native_acceptance_not_verified")
+                f.complete(third, final_reply())
                 child.process.wait(timeout=fixture.remaining(12))
                 f.require(child.process.returncode == 0, "native_exit_failed")
             child.close()
             f.require(not child.exceeded and token.encode() not in child.output and token.encode() not in child.errors, "native_credential_echo")
-            f.require(next(s for s in admin("sessions") if s["id"] == identity)["status"] == "revoked", "native_revoke_not_confirmed")
+            f.require(next(s for s in admin("sessions") if s["id"] == identity)["status"] == ("revoked" if cancel else "closed"), "native_terminal_state_not_confirmed")
+            if not cancel:
+                restart_broker()
+                received = call_mcp(fixture.address, recipient_token, "switchboard_read_inbox", {"limit": 10})
+                f.require(len(received) == 1 and received[0]["messageId"] == sent["messageId"] and received[0]["sender"] == identity, "post_exit_async_delivery_failed")
+                call_mcp(fixture.address, recipient_token, "switchboard_ack", {"message_id": sent["messageId"], "lease_receipt": received[0]["leaseReceipt"]})
+                f.require(admin("messages", "--id", sent["messageId"])[0]["state"] == "processed", "post_exit_async_ack_failed")
             f.require(bridge.pending.empty(), "unexpected_provider_request")
         result = {"outcome": "native_launcher_journey_verified", "normalToolCycle": True, "sigtermRevocation": True,
-                  "exactBindingVerified": True, "switchboardToolsOnly": 5, "fakeProviderRequests": 3,
+                  "postExitRestartDeliveryAndAck": True, "exactBindingVerified": True, "switchboardToolsOnly": 5, "fakeProviderRequests": 4,
                   "externalModelCalls": 0, "providerCredentialsLoaded": False}
     finally:
         for sig in previous: signal.signal(sig, signal.SIG_IGN)

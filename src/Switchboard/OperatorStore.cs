@@ -2,13 +2,13 @@ using Microsoft.Data.Sqlite;
 
 namespace Switchboard;
 
-public sealed record SessionView(string Id, string Harness, string Project, string Workspace, long ExpiresAt, string Status);
+public sealed record SessionView(string Id, string Harness, string Project, string Workspace, long ExpiresAt, string Status, string? SuccessorId = null);
 public sealed record RouteView(string Sender, string Recipient);
 public sealed record MessageView(string MessageId, string Sender, string Recipient, string OriginalRecipient,
     string State, int DeliveryAttempts, int CurrentBudgetAttempts, long CreatedAt, long ExpiresAt,
     string ConversationId, string? BlockedBy, string? Body);
 public sealed record OperatorOverview(int ActiveSessions, int ExpiredSessions, int RevokedSessions,
-    IReadOnlyDictionary<string, long> Messages, IReadOnlyDictionary<string, long> EventDeliveries, int ActiveSubscriptions);
+    IReadOnlyDictionary<string, long> Messages, IReadOnlyDictionary<string, long> EventDeliveries, int ActiveSubscriptions, int ClosedSessions = 0);
 
 /// <summary>Trusted local operator surface. Never exposed as MCP tools or HTTP administration.</summary>
 public sealed partial class QueueStore
@@ -38,10 +38,11 @@ public sealed partial class QueueStore
 
     public IReadOnlyList<SessionView> ListSessions()
     {
-        using var db = Open(); using var command = Command(db, null, "SELECT id,harness,project,workspace,expires_at,revoked FROM sessions ORDER BY project,id");
+        using var db = Open(); using var command = Command(db, null, "SELECT id,harness,project,workspace,expires_at,revoked,closed,successor_id FROM sessions ORDER BY project,id");
         using var reader = command.ExecuteReader(); var sessions = new List<SessionView>();
         while (reader.Read()) sessions.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetInt64(4),
-            reader.GetInt32(5) == 1 ? "revoked" : reader.GetInt64(4) <= Now ? "expired" : "active"));
+            reader.GetInt32(5) == 1 ? "revoked" : reader.GetInt32(6) == 1 ? "closed" : reader.GetInt64(4) <= Now ? "expired" : "active",
+            reader.IsDBNull(7) ? null : reader.GetString(7)));
         return sessions;
     }
     public IReadOnlyList<RouteView> ListRoutes()
@@ -68,8 +69,8 @@ public sealed partial class QueueStore
         using var command = Command(db, tx, """
             SELECT m.id,m.sender,m.recipient,m.original_recipient,m.state,m.delivery_attempts,m.attempts,m.created_at,m.expires_at,m.conversation_id,
               CASE WHEN m.state NOT IN ('pending','leased','dead') THEN NULL
-                WHEN s.revoked=1 OR s.expires_at<=$now THEN 'sender_unavailable'
-                WHEN d.revoked=1 OR d.expires_at<=$now THEN 'recipient_unavailable'
+                WHEN s.revoked=1 OR (s.closed=0 AND s.expires_at<=$now) THEN 'sender_unavailable'
+                WHEN d.revoked=1 OR d.closed=1 OR d.expires_at<=$now THEN 'recipient_unavailable'
                 WHEN r.sender IS NULL THEN 'route_denied' ELSE NULL END,
               CASE WHEN $body=1 THEN m.body ELSE NULL END
             FROM messages m JOIN sessions s ON s.id=m.sender JOIN sessions d ON d.id=m.recipient
@@ -90,10 +91,11 @@ public sealed partial class QueueStore
         var messages = Counts(db, tx, "SELECT state,count(*) FROM messages GROUP BY state");
         var events = Counts(db, tx, "SELECT state,count(*) FROM outbox GROUP BY state");
         var overview = new OperatorOverview(
-            (int)Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE revoked=0 AND expires_at>$now", ("$now", Now)),
-            (int)Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE revoked=0 AND expires_at<=$now", ("$now", Now)),
+            (int)Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE revoked=0 AND closed=0 AND expires_at>$now", ("$now", Now)),
+            (int)Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE revoked=0 AND closed=0 AND expires_at<=$now", ("$now", Now)),
             (int)Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE revoked=1"), messages, events,
-            (int)Scalar<long>(db, tx, "SELECT count(*) FROM subscriptions u JOIN sessions s ON s.id=u.owner WHERE u.active=1 AND u.expires_at>$now AND s.revoked=0 AND s.expires_at>$now", ("$now", Now)));
+            (int)Scalar<long>(db, tx, "SELECT count(*) FROM subscriptions u JOIN sessions s ON s.id=u.owner WHERE u.active=1 AND u.expires_at>$now AND s.revoked=0 AND s.closed=0 AND s.expires_at>$now", ("$now", Now)),
+            (int)Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE revoked=0 AND closed=1"));
         tx.Commit(); return overview;
     }
     private static Dictionary<string, long> Counts(SqliteConnection db, SqliteTransaction tx, string sql)
@@ -112,7 +114,7 @@ public sealed partial class QueueStore
             if (!reader.Read()) throw new SwitchboardException("not_retryable", "Only unexpired dead letters may be requeued; expired/revoked work needs a new authorized request");
             sender = reader.GetString(0); recipient = reader.GetString(1); budget = reader.GetInt32(2);
         }
-        Route(db, tx, sender, recipient);
+        Route(db, tx, sender, recipient, accepted: true);
         if (Scalar<long>(db, tx, "SELECT count(*) FROM messages WHERE recipient=$recipient AND state IN ('pending','leased')", ("$recipient", recipient)) >= _limits.InboxCapacity ||
             Scalar<long>(db, tx, "SELECT count(*) FROM messages WHERE state IN ('pending','leased')") >= _limits.GlobalCapacity)
             throw new SwitchboardException("backpressure", "Queue capacity reached");
@@ -138,7 +140,7 @@ public sealed partial class QueueStore
             current = new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetInt64(4), "active");
         }
         var recipients = new List<RecipientView>();
-        using (var command = Command(db, tx, "SELECT s.id,s.harness,s.project FROM routes r JOIN sessions s ON s.id=r.recipient WHERE r.sender=$id AND s.revoked=0 AND s.expires_at>$now ORDER BY s.id", ("$id", session), ("$now", Now)))
+        using (var command = Command(db, tx, "SELECT s.id,s.harness,s.project FROM routes r JOIN sessions s ON s.id=r.recipient WHERE r.sender=$id AND s.revoked=0 AND s.closed=0 AND s.expires_at>$now ORDER BY s.id", ("$id", session), ("$now", Now)))
         using (var reader = command.ExecuteReader()) while (reader.Read()) recipients.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2)));
         tx.Commit(); return new(current, recipients);
     }

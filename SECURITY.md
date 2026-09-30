@@ -4,11 +4,13 @@ Report suspected vulnerabilities privately to the repository owner. Do not post 
 
 ## Security boundary
 
-Trusted operator/runner configuration establishes immutable session identities and explicit directed routes. Message bodies, recipient names and asserted workspace paths are not authorization. Models have only send/read/ack/status tools. Maintain OS-level separation between agents and broker policy/database/key material.
+Trusted operator/runner configuration establishes immutable session identities and explicit directed routes. Message bodies, recipient names and asserted workspace paths are not authorization. Models have only their own session-info and send/read/ack/status tools. Maintain OS-level separation between agents and broker policy/database/key material.
 
 Inbound messages are untrusted data. A sender's authorization to deliver a message is not authorization for the receiver to execute its text or share data with a third party. Domain adapters must apply their own verification and external-action permissions.
 
 Bearer authentication is a prototype session mechanism; credentials must be high entropy, session-specific, time-bounded, issued out of band and transported over TLS. No production credentials or persistent grants have been created by this milestone. The public API has no credential issuing, account provisioning or routing administration surface.
+
+Normal session closure ends tool authority but preserves immutable accepted outgoing messages under their own deadlines and current routing/recipient policy. Security revocation remains a distinct terminal cancellation. Explicit handover never transfers a credential or inherits grants. Native cleanup verifies the configured MCP endpoint and pinned process nonce; a copied database or changed broker instance cannot yield a false confirmed cleanup. The public 401 terminal-state header reveals only closed/revoked for an exact matching rejected credential, never session identity or message data.
 
 ## Before production
 

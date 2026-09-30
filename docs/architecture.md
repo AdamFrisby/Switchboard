@@ -14,7 +14,9 @@ Dedupe covers the exact message body string, recipient, parent ID, TTL and optio
 
 A lease is a bounded processing claim, not an acknowledgement. Reading returns a new unpredictable receipt. A repeat read cannot claim a live lease. Once the lease expires another read can issue a new receipt and increment the attempt. A stale receipt cannot complete a new lease. Repeating the last successfully committed acknowledgement is idempotent.
 
-Expiry, exhaustion and revocation lead to `expired`, `dead` or `revoked`. These records remain for audit and deduplication. A denied route suspends inbox readability until explicitly granted again. Session revocation cancels pending inbound and outbound work.
+Expiry, exhaustion and revocation lead to `expired`, `dead` or `revoked`. These records remain for audit and deduplication. A denied route suspends inbox readability until explicitly granted again. Session security revocation cancels pending inbound and outbound work. Normal closure is different: it disables all session tool authority and callbacks, fences inbound leases, and preserves already accepted outgoing work under current routing/recipient validity and each message's frozen deadline. A closed sender's credential expiry is not a new deadline for accepted work. No timed route-grant feature exists; Close does not create or renew any route. Explicit revoke remains terminal even if Close races or arrives later.
+
+Explicit same-project/workspace handover closes the predecessor, moves its eligible inbox without inheriting routes, and preserves outgoing sender provenance. A durable successor pointer prevents overlapping handovers from selecting different targets. Existing revoked predecessors cannot be rehabilitated. Closing/handing over does not transfer a sender credential or confer new model authority.
 
 The broker cannot atomically commit an agent's remote side effect alongside an acknowledgement. A crash between those actions can repeat the side effect. Consumers need their own durable processed-message ledger, idempotent target operation or application outbox.
 
@@ -39,7 +41,7 @@ HTTP requests are bounded to 64 KiB and 120 requests per authenticated session p
 - No consumer business-domain data model
 - No broker-mediated exactly-once remote side effects
 - No guaranteed Events replay or ordering
-- No production load benchmark, backup/restore drill or real harness connection yet
+- No production load benchmark, backup/restore drill or successful live-model inference proof yet
 
 ## Executable abrupt-process check
 

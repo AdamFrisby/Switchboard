@@ -313,6 +313,7 @@ fake.FailNext = true;
 var failedVerification = await Rpc(Token("http-b"), "events/subscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/failure", secret } }, v2: true);
 Check(failedVerification.GetProperty("error").GetProperty("code").GetInt32() == -32015 && failedVerification.GetProperty("error").GetProperty("data").GetProperty("reason").GetString() == "challenge_failed", "SDK preserves categorized callback verification error");
 await app.StopAsync();
+await ClosureCases.RunAsync(root, Check);
 Console.WriteLine($"\n{passed} executable specifications passed. Synthetic data: {root}");
 
 sealed class FakeClock(DateTimeOffset now) : TimeProvider

@@ -94,7 +94,7 @@ public sealed class NativeCopilotOptions
     public override string ToString() => $"Native Copilot fresh prompt ({SessionId})";
 }
 
-public sealed record NativeCopilotResult(int ExitCode, string SessionId, bool RevocationConfirmed);
+public sealed record NativeCopilotResult(int ExitCode, string SessionId, bool RevocationConfirmed, bool ClosureConfirmed, bool SameInstanceConfirmed);
 
 /// <summary>
 /// Owns one explicitly approved existing broker principal for a single fresh native Copilot -p run.
@@ -113,10 +113,13 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private string? _credential;
     private string? _brokerInstance;
-    private bool _started, _closed, _revoked;
+    private bool _started, _closed, _authorityEnded, _successfulExit;
+    private string? _terminalState;
     public string SessionId => _options.SessionId;
     public bool IsLocallyClosed => Volatile.Read(ref _closed);
-    public bool RevocationConfirmed => Volatile.Read(ref _revoked);
+    public bool RevocationConfirmed => Volatile.Read(ref _authorityEnded) && _terminalState == "revoked";
+    public bool ClosureConfirmed => Volatile.Read(ref _authorityEnded) && _terminalState == "closed";
+    public bool SameInstanceConfirmed => Volatile.Read(ref _authorityEnded) && _brokerInstance is not null;
     private NativeCopilotLauncher(QueueStore store, NativeCopilotOptions options, SessionView binding)
     { _store = store; _options = options; _binding = binding; _credential = options.Credential; }
 
@@ -170,10 +173,11 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
                         using var broker = new BrokerToolClient(_options.BrokerEndpoint, _credential!);
                         var catalog = await ToolCatalog.DiscoverAsync(broker, startup.Token);
                         _brokerInstance = broker.InstanceId ?? throw new BridgeException("native_instance_missing", "Native mode requires an instance-identifying Switchboard broker");
+                        if (!broker.SupportsSessionClose) throw new BridgeException("native_lifecycle_unsupported", "Native mode requires a broker advertising close-v1 lifecycle support; upgrade the actual running broker before launch");
                         if (!ToolNames.Order(StringComparer.Ordinal).SequenceEqual(catalog.Names))
                             throw new BridgeException("invalid_catalog", "All five Switchboard tools are required for native mode");
                         var info = await broker.CallAsync("switchboard_session_info", Wire.Json(new { }), startup.Token);
-                        if (broker.InstanceId != _brokerInstance) throw new BridgeException("broker_instance_changed", "Broker changed during authenticated preflight");
+                        if (broker.InstanceId != _brokerInstance || !broker.SupportsSessionClose) throw new BridgeException("broker_instance_changed", "Broker changed during authenticated preflight");
                         VerifyRemoteBinding(info);
                         // Recheck the local verifier immediately before the trusted process receives the bearer.
                         if (_store.Authenticate(_credential!) != SessionId) throw BindingMismatch();
@@ -239,15 +243,16 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
                 var stopped = await StopChildAsync(child);
                 _credential = null;
                 Volatile.Write(ref _closed, true);
-                try { await ConfirmRevocationAsync(); }
+                _successfulExit = failure is null && exitCode == 0 && stopped && !linked.IsCancellationRequested;
+                try { await ConfirmTerminationAsync(); }
                 catch (BridgeException e) { failure = e; }
                 var removed = RemoveState(state);
                 child?.Dispose();
-                if (failure is null && !stopped) failure = new BridgeException("native_shutdown_unconfirmed", "Broker revocation is confirmed, but child termination was not confirmed");
-                if (failure is null && !removed) failure = new BridgeException("native_state_cleanup_unconfirmed", "Broker revocation is confirmed, but isolated native-state removal was not confirmed");
+                if (failure is null && !stopped) failure = new BridgeException("native_shutdown_unconfirmed", "Broker credential rejection is confirmed, but child termination was not confirmed");
+                if (failure is null && !removed) failure = new BridgeException("native_state_cleanup_unconfirmed", "Broker credential rejection is confirmed, but isolated native-state removal was not confirmed");
             }
             if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
-            return new(exitCode, SessionId, RevocationConfirmed);
+            return new(exitCode, SessionId, RevocationConfirmed, ClosureConfirmed, SameInstanceConfirmed);
         }
         finally { _gate.Release(); }
     }
@@ -360,12 +365,13 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
         try { Directory.Delete(state, recursive: true); return !Directory.Exists(state); }
         catch (Exception) { return false; }
     }
-    private async Task ConfirmRevocationAsync()
+    private async Task ConfirmTerminationAsync()
     {
-        if (_revoked) return;
+        if (_authorityEnded) return;
         try
         {
-            _store.Revoke(SessionId);
+            if (_successfulExit) _store.CloseSession(SessionId); else _store.Revoke(SessionId);
+            _terminalState = _store.ListSessions().Single(s => s.Id == SessionId).Status;
             // A copied database can contain the same UUID/token/profile while the configured broker
             // still serves the original. Local success alone cannot prove that broker lost authority.
             using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -374,20 +380,24 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
             catch (BridgeException e) when (e.Code == "broker_unauthorized")
             {
                 if (broker.InstanceId is null) throw new InvalidOperationException();
-                Volatile.Write(ref _revoked, true); return;
+                if (broker.RejectedCredentialState is null || (!_successfulExit && broker.RejectedCredentialState != "revoked"))
+                    throw new InvalidOperationException();
+                _terminalState = broker.RejectedCredentialState;
+                Volatile.Write(ref _authorityEnded, true); return;
             }
             throw new InvalidOperationException();
         }
         catch (Exception)
         {
-            throw new BridgeException("revocation_unconfirmed", "Local native execution is closed, but broker revocation was not confirmed. Retry disposal or revoke the exact session with the protected operator CLI; finite expiry remains active.");
+            throw new BridgeException(_successfulExit ? "closure_unconfirmed" : "revocation_unconfirmed",
+                "Local native execution is stopped, but its broker credential rejection was not confirmed. Verify the exact broker/database and session with the protected operator CLI; finite credential expiry remains active. Explicit revoke also cancels accepted messages.");
         }
     }
     public async ValueTask DisposeAsync()
     {
         _stop.Cancel();
         await _gate.WaitAsync();
-        try { _credential = null; Volatile.Write(ref _closed, true); await ConfirmRevocationAsync(); }
+        try { _credential = null; Volatile.Write(ref _closed, true); await ConfirmTerminationAsync(); }
         finally { _gate.Release(); }
     }
     public override string ToString() => $"Native Copilot session {SessionId}";

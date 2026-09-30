@@ -214,11 +214,12 @@ static async Task Journey(string dotnet, CancellationToken cancellation)
         "All acknowledged work must stay processed across another abrupt broker restart");
     Check(await fixture.Probe("/mcp", bIdentity.Token) == HttpStatusCode.Unauthorized
         && await fixture.Probe("/mcp", successorIdentity.Token) == HttpStatusCode.Unauthorized
-        && (await fixture.Admin("routes")).GetArrayLength() == 0, "Both predecessor/successor revocations and route denials must remain durable");
+        && (await fixture.Admin("routes")).GetArrayLength() == 0, "Predecessor closure, successor revocation and route denials must remain durable");
     var final = await fixture.Admin("status");
-    Check(final.GetProperty("activeSessions").GetInt32() == 2 && final.GetProperty("revokedSessions").GetInt32() == 2
+    Check(final.GetProperty("activeSessions").GetInt32() == 2 && final.GetProperty("revokedSessions").GetInt32() == 1
+        && final.GetProperty("closedSessions").GetInt32() == 1
         && final.GetProperty("messages").GetProperty("processed").GetInt32() == 5
         && final.GetProperty("messages").GetProperty("revoked").GetInt32() == 1
-        && final.GetProperty("activeSubscriptions").GetInt32() == 0, "CLI final overview must match five processed messages, one revoked and no external subscriptions");
+        && final.GetProperty("activeSubscriptions").GetInt32() == 0, "CLI overview distinguishes one closed and one revoked session, five processed messages and one revoked message");
     Stage(9, $"Final abrupt restart and operator overview verified; {checks} assertions plus expected MCP error checks passed");
 }

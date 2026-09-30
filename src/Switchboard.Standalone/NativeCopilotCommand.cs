@@ -8,7 +8,7 @@ namespace Switchboard.Standalone;
 internal static class NativeCopilotCommand
 {
     internal const string Help = """
-        Native Copilot on Linux: one fresh prompt-mode session, revoked when the invocation ends.
+        Native Copilot on Linux: one fresh prompt-mode session, closed after success and revoked after failure.
 
           switchboard-standalone copilot --database EXISTING_DB --copilot ABSOLUTE_EXECUTABLE
               --session UUID --project PROJECT --workspace ABSOLUTE_DIRECTORY --broker http://127.0.0.1:5080/mcp
@@ -97,7 +97,7 @@ internal static class NativeCopilotCommand
             await using var launcher = NativeCopilotLauncher.AdoptApprovedSession(new QueueStore(database), options);
             var result = await launcher.RunAsync(Console.Out, Console.Error, stop.Token);
             Console.Error.WriteLine(JsonSerializer.Serialize(new { session = result.SessionId,
-                revoked = result.RevocationConfirmed, nativeExitCode = result.ExitCode }));
+                revoked = result.RevocationConfirmed, closed = result.ClosureConfirmed, sameInstanceConfirmed = result.SameInstanceConfirmed, nativeExitCode = result.ExitCode }));
             return result.ExitCode;
         }
         finally { Console.CancelKeyPress -= interrupt; }

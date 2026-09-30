@@ -100,6 +100,7 @@ namespace Switchboard
             {
                 if (!context.Request.Path.StartsWithSegments("/mcp")) { await next(); return; }
                 context.Response.Headers["Switchboard-Instance"] = instanceId;
+                context.Response.Headers["Switchboard-Session-Lifecycle"] = "close-v1";
                 if (context.Request.Headers.ContainsKey("Origin")) { context.Response.StatusCode = 403; return; }
                 var authorization = context.Request.Headers.Authorization.ToString();
                 try
@@ -107,7 +108,13 @@ namespace Switchboard
                     if (!authorization.StartsWith("Bearer ", StringComparison.Ordinal)) throw new SwitchboardException("unauthorized", "Bearer token required");
                     context.Items["switchboard.session"] = store.Authenticate(authorization[7..]);
                 }
-                catch (SwitchboardException) { context.Response.StatusCode = 401; context.Response.Headers.WWWAuthenticate = "Bearer"; return; }
+                catch (SwitchboardException)
+                {
+                    context.Response.StatusCode = 401; context.Response.Headers.WWWAuthenticate = "Bearer";
+                    if (authorization.StartsWith("Bearer ", StringComparison.Ordinal) && store.RejectedCredentialState(authorization[7..]) is { } terminal)
+                        context.Response.Headers["Switchboard-Credential-State"] = terminal;
+                    return;
+                }
                 await next();
             });
             app.UseRateLimiter();
