@@ -160,6 +160,7 @@ RetentionCases.Run(Check, root);
 ApprovalEventCases.Run(Check, root);
 await ConversationRetentionCases.RunAsync(Check, root);
 await FleetAcceptanceCases.RunAsync(Check, root);
+await BackupCases.RunAsync(Check, root);
 DeadlineCases.Run(Check, root);
 
 // In-memory HTTP handlers exercise the real request/challenge/signature code without external callbacks.

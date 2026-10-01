@@ -30,6 +30,7 @@ public sealed partial class QueueStore
         _clock = clock ?? TimeProvider.System;
         _limits = limits ?? new();
         using var db = Open();
+        RejectSnapshot(db);
         Run(db, null, "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;");
         Run(db, null, """
             CREATE TABLE IF NOT EXISTS sessions(

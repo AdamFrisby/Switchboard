@@ -27,6 +27,8 @@ public static class OperatorCli
           switchboard admin DATABASE retention
           switchboard admin DATABASE payload-maintenance [--retain-days 7] [--limit 100] [--apply]
           switchboard admin DATABASE retired-conversations [--retain-days 7] [--limit 100] [--apply]
+          switchboard admin DATABASE backup NEW_BACKUP_FILE
+          switchboard admin SNAPSHOT backup-info [--sha256 EXPECTED_DIGEST]
 
         Credentials must already be approved and session-specific. Registration reads a named environment
         variable or a precomputed hash; it never generates or prints a credential. Expiry defaults to one hour.
@@ -38,6 +40,7 @@ public static class OperatorCli
         It is not physical erasure of WAL, backups or recipient copies. See docs/retention.md.
         Retired-conversations previews whole expired conversations whose every participant is closed/revoked.
         Apply removes their messages/events; immutable session/token tombstones remain. It never retires sessions for you.
+        Backup writes a private, checked SQLite snapshot with a startup-blocking marker, never an automatic restore.
         Only explicitly delegated manager sessions have scoped approval tools. Raw operator commands
         remain local-only. Keep this database outside agent-writeable filesystems.
         """ + ApprovalCli.Help;
@@ -52,6 +55,12 @@ public static class OperatorCli
         {
             if (args.Length < 2) throw new SwitchboardException("invalid_argument", "Specify DATABASE and command; see --help");
             var database = args[0]; var command = args[1];
+            if (command == "backup-info")
+            {
+                var inspection = Options(args[2..], ["sha256"]);
+                output.WriteLine(JsonSerializer.Serialize(QueueStore.InspectBackup(database, inspection.GetValueOrDefault("sha256")), Json));
+                return 0;
+            }
             if (!File.Exists(database) && command is not ("init" or "bootstrap"))
                 throw new SwitchboardException("database_missing", "Initialize the intended database first; no file was created");
             if (command is "init" or "bootstrap")
@@ -124,6 +133,7 @@ public static class OperatorCli
                 case "requeue" when args.Length == 3:
                     store.RequeueDeadLetter(args[2]); result = new { messageId = args[2], requeued = true, messageIdPreserved = true, expiryPreserved = true }; break;
                 case "retention" when args.Length == 2: result = store.RetentionStatus(); break;
+                case "backup" when args.Length == 3: result = store.CreateBackup(args[2]); break;
                 case "payload-maintenance":
                     var retention = Options(args[2..], ["retain-days", "limit", "apply"], ["apply"]);
                     result = store.MaintainPayloads(retention.TryGetValue("retain-days", out var days) ? int.Parse(days, CultureInfo.InvariantCulture) : 7,

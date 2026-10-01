@@ -2,7 +2,7 @@
 
 ## Current 1.0 work: 2026-10-01
 
-The current Release validation passes 436 broker specifications and 178 standalone assertions;
+The current Release validation passes 473 broker specifications and 178 standalone assertions;
 the latest full official-SDK process journey passed 59 assertions plus expected protocol errors.
 These are local synthetic results, not hosted CI or a production SLA.
 
@@ -16,6 +16,8 @@ Implemented since the early milestones below:
   migration and current authority/recovery checks; real hosted manager wake remains untested
 - Preview-first logical payload scrubbing, plus whole retired-conversation compaction that retains
   identity/token tombstones and metadata needed by any active participant
+- Checked backup-only SQLite/WAL snapshots and read-only digest/integrity diagnostics; the current
+  broker refuses snapshot startup, and quarantined restore remains a separate unimplemented gate
 
 The native nine-tool manager path is tested with a fake executable and the actual broker. Earlier
 real Copilot 1.0.89 deterministic-provider evidence below covers its five-tool messaging lifecycle.
