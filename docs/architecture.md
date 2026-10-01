@@ -30,7 +30,7 @@ Approval wakes use the same outbox with an explicit approval-request subject ins
 
 ## Bounds
 
-Defaults are 128 active messages per inbox, 4,096 globally, 16 KiB per message body, TTL 1 second to 24 hours, 60 accepted sends per sender per rolling minute, and 100,000 retained message records. A full retained store fails closed with backpressure; no automatic deletion weakens dedupe guarantees. Before sustained production use, select and implement an archival/retention policy that preserves idempotency tombstones.
+Defaults are 128 active messages per inbox, 4,096 globally, 16 KiB per message body, TTL 1 second to 24 hours, 60 accepted sends per sender per rolling minute, and 100,000 retained message records. A full retained store fails closed with backpressure. Explicit [retention maintenance](retention.md) can scrub terminal payloads or remove complete expired conversations whose every participant is irreversibly closed/revoked. It retains immutable session/token tombstones and never removes metadata reachable by an active participant. No automatic cleanup runs; long-lived active sessions can pin old conversations. Session/audit archival and fail-closed backup restoration remain separate work.
 
 Processing defaults: 60-second leases, eight attempts. Conversation parents must be addressed to the sender. Conversation ID and hop count are server-derived; default maximum is eight hops and 64 messages per conversation. This does not prove a model cannot start a new conversation; sender rate limits, queue bounds and the hard retained-record cap also apply.
 

@@ -58,7 +58,9 @@ For reusable profiles and scoped manager approval, follow the [connection approv
 Trusted runners still provision exact session identity; an owner or explicitly delegated manager can
 approve only the reviewed finite relationships. The new policy commands never generate credentials.
 The [retention commands](docs/retention.md) preview and scrub old terminal payloads while preserving
-dedupe, acknowledgement and admission metadata; storage counts make the retained-record cap explicit.
+dedupe, acknowledgement and admission metadata. A separate preview-first operation can remove whole
+expired conversations after all participants irreversibly close/revoke, reclaiming message capacity
+while retaining identity tombstones. Storage counts make remaining capacity explicit.
 
 ## Start a local broker
 

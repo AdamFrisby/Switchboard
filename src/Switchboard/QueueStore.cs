@@ -67,6 +67,7 @@ public sealed partial class QueueStore
         if (!hasScrubMarker) Run(db, migration, "ALTER TABLE messages ADD COLUMN payload_scrubbed_at INTEGER");
         Run(db, migration, "CREATE INDEX IF NOT EXISTS message_authority ON messages(authority_request_id) WHERE authority_request_id IS NOT NULL");
         Run(db, migration, "CREATE INDEX IF NOT EXISTS payload_retention ON messages(expires_at,id) WHERE payload_scrubbed_at IS NULL");
+        Run(db, migration, "CREATE INDEX IF NOT EXISTS message_parents ON messages(parent_id) WHERE parent_id IS NOT NULL");
         var sessionColumns = new HashSet<string>(StringComparer.Ordinal);
         using (var cmd = Command(db, migration, "PRAGMA table_info(sessions)"))
         using (var reader = cmd.ExecuteReader()) while (reader.Read()) sessionColumns.Add(reader.GetString(1));

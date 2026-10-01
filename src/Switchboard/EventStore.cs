@@ -50,6 +50,7 @@ public sealed partial class QueueStore
             DROP TABLE outbox_inbox_legacy;
             """);
         Run(db, tx, "CREATE INDEX IF NOT EXISTS due_events ON outbox(state,next_attempt)");
+        Run(db, tx, "CREATE INDEX IF NOT EXISTS message_events ON outbox(message_id) WHERE message_id IS NOT NULL");
     }
     public static string SubscriptionId(string owner, string callbackUrl) =>
         "sub_" + Hash(JsonSerializer.Serialize(new { owner, callbackUrl, name = "inbox.message_available" }));

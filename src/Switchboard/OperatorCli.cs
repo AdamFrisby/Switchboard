@@ -26,6 +26,7 @@ public static class OperatorCli
           switchboard admin DATABASE requeue MESSAGE_ID
           switchboard admin DATABASE retention
           switchboard admin DATABASE payload-maintenance [--retain-days 7] [--limit 100] [--apply]
+          switchboard admin DATABASE retired-conversations [--retain-days 7] [--limit 100] [--apply]
 
         Credentials must already be approved and session-specific. Registration reads a named environment
         variable or a precomputed hash; it never generates or prints a credential. Expiry defaults to one hour.
@@ -35,6 +36,8 @@ public static class OperatorCli
         Payload maintenance previews by default. --apply logically scrubs terminal payloads after the
         original expiry plus the retention horizon; metadata/dedupe and retained-record caps stay intact.
         It is not physical erasure of WAL, backups or recipient copies. See docs/retention.md.
+        Retired-conversations previews whole expired conversations whose every participant is closed/revoked.
+        Apply removes their messages/events; immutable session/token tombstones remain. It never retires sessions for you.
         Only explicitly delegated manager sessions have scoped approval tools. Raw operator commands
         remain local-only. Keep this database outside agent-writeable filesystems.
         """ + ApprovalCli.Help;
@@ -125,6 +128,10 @@ public static class OperatorCli
                     var retention = Options(args[2..], ["retain-days", "limit", "apply"], ["apply"]);
                     result = store.MaintainPayloads(retention.TryGetValue("retain-days", out var days) ? int.Parse(days, CultureInfo.InvariantCulture) : 7,
                         retention.TryGetValue("limit", out var batch) ? int.Parse(batch, CultureInfo.InvariantCulture) : 100, retention.ContainsKey("apply")); break;
+                case "retired-conversations":
+                    var retired = Options(args[2..], ["retain-days", "limit", "apply"], ["apply"]);
+                    result = store.PruneRetiredConversations(retired.TryGetValue("retain-days", out var retiredDays) ? int.Parse(retiredDays, CultureInfo.InvariantCulture) : 7,
+                        retired.TryGetValue("limit", out var retiredBatch) ? int.Parse(retiredBatch, CultureInfo.InvariantCulture) : 100, retired.ContainsKey("apply")); break;
                 default: throw new SwitchboardException("invalid_argument", "Unknown command or arguments; see --help");
             }
             output.WriteLine(JsonSerializer.Serialize(result, Json)); return 0;
