@@ -57,6 +57,8 @@ After the Release build, run `python3 scripts/operator_walkthrough.py`. The [ste
 For reusable profiles and scoped manager approval, follow the [connection approval walkthrough](docs/connection-approvals.md).
 Trusted runners still provision exact session identity; an owner or explicitly delegated manager can
 approve only the reviewed finite relationships. The new policy commands never generate credentials.
+The [retention commands](docs/retention.md) preview and scrub old terminal payloads while preserving
+dedupe, acknowledgement and admission metadata; storage counts make the retained-record cap explicit.
 
 ## Start a local broker
 

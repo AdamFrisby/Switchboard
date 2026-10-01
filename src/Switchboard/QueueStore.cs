@@ -44,7 +44,7 @@ public sealed partial class QueueStore
               original_recipient TEXT NOT NULL, dedupe_key TEXT NOT NULL, fingerprint TEXT NOT NULL, body TEXT NOT NULL,
               conversation_id TEXT NOT NULL, parent_id TEXT, hop INTEGER NOT NULL, created_at INTEGER NOT NULL,
               expires_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, delivery_attempts INTEGER NOT NULL DEFAULT 0,
-              lease_receipt TEXT, lease_until INTEGER, authority_request_id TEXT, UNIQUE(sender,dedupe_key));
+              lease_receipt TEXT, lease_until INTEGER, authority_request_id TEXT, payload_scrubbed_at INTEGER, UNIQUE(sender,dedupe_key));
             CREATE INDEX IF NOT EXISTS inbox ON messages(recipient,state,created_at);
             CREATE INDEX IF NOT EXISTS conversations ON messages(conversation_id);
             CREATE TABLE IF NOT EXISTS audit(
@@ -60,11 +60,14 @@ public sealed partial class QueueStore
         {
             Run(db, migration, "ALTER TABLE messages ADD COLUMN delivery_attempts INTEGER NOT NULL DEFAULT 0; UPDATE messages SET delivery_attempts=attempts");
         }
-        var hasAuthority = false;
+        var hasAuthority = false; var hasScrubMarker = false;
         using (var cmd = Command(db, migration, "PRAGMA table_info(messages)"))
-        using (var reader = cmd.ExecuteReader()) while (reader.Read()) hasAuthority |= reader.GetString(1) == "authority_request_id";
+        using (var reader = cmd.ExecuteReader()) while (reader.Read())
+        { hasAuthority |= reader.GetString(1) == "authority_request_id"; hasScrubMarker |= reader.GetString(1) == "payload_scrubbed_at"; }
         if (!hasAuthority) Run(db, migration, "ALTER TABLE messages ADD COLUMN authority_request_id TEXT");
+        if (!hasScrubMarker) Run(db, migration, "ALTER TABLE messages ADD COLUMN payload_scrubbed_at INTEGER");
         Run(db, migration, "CREATE INDEX IF NOT EXISTS message_authority ON messages(authority_request_id) WHERE authority_request_id IS NOT NULL");
+        Run(db, migration, "CREATE INDEX IF NOT EXISTS payload_retention ON messages(expires_at,id) WHERE payload_scrubbed_at IS NULL");
         var sessionColumns = new HashSet<string>(StringComparer.Ordinal);
         using (var cmd = Command(db, migration, "PRAGMA table_info(sessions)"))
         using (var reader = cmd.ExecuteReader()) while (reader.Read()) sessionColumns.Add(reader.GetString(1));
@@ -236,7 +239,7 @@ public sealed partial class QueueStore
     }
     private void Expire(SqliteConnection db, SqliteTransaction tx)
     {
-        Run(db, tx, "UPDATE messages SET state='expired',lease_receipt=NULL WHERE expires_at<=$now AND state IN ('pending','leased'); UPDATE messages SET state='dead',lease_receipt=NULL WHERE attempts>=$max AND (state='pending' OR (state='leased' AND lease_until<=$now));", ("$now", Now), ("$max", _limits.MaxProcessingAttempts));
+        Run(db, tx, "UPDATE messages SET state='expired',lease_receipt=NULL WHERE expires_at<=$now AND state IN ('pending','leased','dead'); UPDATE messages SET state='dead',lease_receipt=NULL WHERE attempts>=$max AND (state='pending' OR (state='leased' AND lease_until<=$now));", ("$now", Now), ("$max", _limits.MaxProcessingAttempts));
         ExpireManagedRoutes(db, tx);
     }
     public SendReceipt Send(string sender, SendRequest request)

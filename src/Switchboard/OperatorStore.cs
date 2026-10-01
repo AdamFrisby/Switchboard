@@ -6,7 +6,8 @@ public sealed record SessionView(string Id, string Harness, string Project, stri
 public sealed record RouteView(string Sender, string Recipient);
 public sealed record MessageView(string MessageId, string Sender, string Recipient, string OriginalRecipient,
     string State, int DeliveryAttempts, int CurrentBudgetAttempts, long CreatedAt, long ExpiresAt,
-    string ConversationId, string? BlockedBy, string? Body);
+    string ConversationId, string? BlockedBy, string? Body,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? PayloadScrubbedAt = null);
 public sealed record OperatorOverview(int ActiveSessions, int ExpiredSessions, int RevokedSessions,
     IReadOnlyDictionary<string, long> Messages, IReadOnlyDictionary<string, long> EventDeliveries, int ActiveSubscriptions, int ClosedSessions = 0);
 
@@ -73,7 +74,7 @@ public sealed partial class QueueStore
                 WHEN s.revoked=1 OR (s.closed=0 AND s.expires_at<=$now) OR (s.closed=1 AND (s.closed_at IS NULL OR s.closed_at>=s.expires_at)) THEN 'sender_unavailable'
                 WHEN d.revoked=1 OR d.closed=1 OR d.expires_at<=$now THEN 'recipient_unavailable'
                 WHEN r.sender IS NULL THEN 'route_denied' ELSE NULL END,
-              CASE WHEN $body=1 THEN m.body ELSE NULL END
+              CASE WHEN $body=1 AND m.payload_scrubbed_at IS NULL THEN m.body ELSE NULL END,m.payload_scrubbed_at
             FROM messages m JOIN sessions s ON s.id=m.sender JOIN sessions d ON d.id=m.recipient
             LEFT JOIN routes r ON r.sender=m.sender AND r.recipient=m.recipient
             WHERE ($recipient IS NULL OR m.recipient=$recipient) AND ($state IS NULL OR m.state=$state)
@@ -83,7 +84,7 @@ public sealed partial class QueueStore
             """, ("$now", Now), ("$body", includeBody ? 1 : 0), ("$recipient", recipient), ("$state", state), ("$limit", limit), ("$message", messageId), ("$before", beforeMessageId), ("$before_created", beforeCreatedAt));
         using var reader = command.ExecuteReader(); var messages = new List<MessageView>();
         while (reader.Read()) messages.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetInt32(5),
-            reader.GetInt32(6), reader.GetInt64(7), reader.GetInt64(8), reader.GetString(9), reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetString(11)));
+            reader.GetInt32(6), reader.GetInt64(7), reader.GetInt64(8), reader.GetString(9), reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetString(11), reader.IsDBNull(12) ? null : reader.GetInt64(12)));
         reader.Close(); tx.Commit(); return messages;
     }
     public OperatorOverview Overview()

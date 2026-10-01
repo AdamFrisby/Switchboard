@@ -24,12 +24,17 @@ public static class OperatorCli
           switchboard admin DATABASE messages [--recipient SESSION] [--state dead] [--limit 20] [--body]
               [--id MESSAGE_ID | --before LAST_MESSAGE_ID]
           switchboard admin DATABASE requeue MESSAGE_ID
+          switchboard admin DATABASE retention
+          switchboard admin DATABASE payload-maintenance [--retain-days 7] [--limit 100] [--apply]
 
         Credentials must already be approved and session-specific. Registration reads a named environment
         variable or a precomputed hash; it never generates or prints a credential. Expiry defaults to one hour.
         Workspace/project assertions must come from the trusted runner/operator, never the model.
         Bootstrap is atomic and applies only to an empty registry. The database owns subsequent routing state.
         Requeue preserves message ID, expiry and cumulative attempts; consumers must remain idempotent.
+        Payload maintenance previews by default. --apply logically scrubs terminal payloads after the
+        original expiry plus the retention horizon; metadata/dedupe and retained-record caps stay intact.
+        It is not physical erasure of WAL, backups or recipient copies. See docs/retention.md.
         Only explicitly delegated manager sessions have scoped approval tools. Raw operator commands
         remain local-only. Keep this database outside agent-writeable filesystems.
         """ + ApprovalCli.Help;
@@ -115,6 +120,11 @@ public static class OperatorCli
                     result = inspected; break;
                 case "requeue" when args.Length == 3:
                     store.RequeueDeadLetter(args[2]); result = new { messageId = args[2], requeued = true, messageIdPreserved = true, expiryPreserved = true }; break;
+                case "retention" when args.Length == 2: result = store.RetentionStatus(); break;
+                case "payload-maintenance":
+                    var retention = Options(args[2..], ["retain-days", "limit", "apply"], ["apply"]);
+                    result = store.MaintainPayloads(retention.TryGetValue("retain-days", out var days) ? int.Parse(days, CultureInfo.InvariantCulture) : 7,
+                        retention.TryGetValue("limit", out var batch) ? int.Parse(batch, CultureInfo.InvariantCulture) : 100, retention.ContainsKey("apply")); break;
                 default: throw new SwitchboardException("invalid_argument", "Unknown command or arguments; see --help");
             }
             output.WriteLine(JsonSerializer.Serialize(result, Json)); return 0;
