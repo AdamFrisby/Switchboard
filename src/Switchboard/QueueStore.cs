@@ -51,7 +51,6 @@ public sealed partial class QueueStore
               sequence INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, action TEXT NOT NULL,
               subject TEXT NOT NULL, detail TEXT NOT NULL);
             """);
-        InitializeEvents(db);
         using var migration = db.BeginTransaction(deferred: false);
         var hasTotalAttempts = false;
         using (var cmd = Command(db, migration, "PRAGMA table_info(messages)"))
@@ -75,6 +74,7 @@ public sealed partial class QueueStore
         if (!sessionColumns.Contains("successor_id")) Run(db, migration, "ALTER TABLE sessions ADD COLUMN successor_id TEXT REFERENCES sessions(id)");
         if (!sessionColumns.Contains("closed_at")) Run(db, migration, "ALTER TABLE sessions ADD COLUMN closed_at INTEGER");
         InitializeApprovals(db, migration);
+        InitializeEvents(db, migration);
         migration.Commit();
     }
     private SqliteConnection Open()

@@ -107,7 +107,7 @@ deadline with `approvals --state expired`; an expired request cannot be approved
   4,096 retained requests, 4,096 managed routes, 32 recipients per request/scope, and 16 MiB of policy
   JSON. Full storage rejects additional admissions. No second queue or scheduler is introduced.
 - `policy-prune` removes request detail and unused expired scopes after seven days beyond their
-  original expiry. A scope's principal association is retained while its pinned session remains active,
+  original expiry, including associated approval notification rows. A scope's principal association is retained while its pinned session remains active,
   so pruning cannot enable self-approval through a sibling session. Decision audit remains retained.
   Revocation also cancels dead-letter work; requeue cannot revive a revoked admission.
   Full broker message/session/audit retention and
@@ -118,7 +118,11 @@ matching current scopes checked against the local registry and actual broker bef
 Follow the [native manager setup](copilot-native.md#owner-delegated-manager-sessions). Ordinary
 native launches and the generic standalone/Codex bridges keep their messaging-only catalogs.
 
+An Events-capable manager can subscribe to the scoped [approval-request wake](mcp-events.md#wake-a-delegated-approval-manager).
+It receives IDs and must inspect current authorized detail before deciding. Callback setup remains
+separately approved, and ordinary MCP/Copilot support does not imply wake support.
+
 The executable regression suite uses synthetic identities only. Further integration work includes
-the trusted launcher's ergonomic request/resume flow, approval-request wake events, a real-client
-manager run and operator acceptance at the intended scale. A thin UI can consume these same
-decisions later without redefining the authority model.
+the trusted launcher's ergonomic request/resume flow, real-client manager/wake validation and
+operator acceptance at the intended scale. A thin UI can consume these same decisions later
+without redefining the authority model.

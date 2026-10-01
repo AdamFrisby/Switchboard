@@ -13,7 +13,7 @@ A small C# / SQLite message broker for agent **sessions**, with MCP tools, optio
 - Explicit processing acknowledgement, expiry, backpressure, bounded retries and conversation budgets
 - Normal closure preserves accepted outgoing work; security revocation cancels it; explicit successor handover inherits no grants
 - Official MCP C# SDK 2.2.0 for HTTP MCP, including 2026-07-28 and legacy tool clients
-- Optional authenticated MCP Events subscriptions, callback verification, encrypted signing secrets and Standard Webhooks delivery
+- Optional authenticated MCP Events for inbox and scoped approval wakes, callback verification, encrypted signing secrets and Standard Webhooks delivery
 - Executable synthetic specifications and actual MCP client interoperability checks on loopback
 
 This is infrastructure for messaging. Agent startup, task management, model execution and business/CRM state belong in adapters and existing orchestration systems.

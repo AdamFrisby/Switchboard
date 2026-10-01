@@ -8,9 +8,16 @@ public sealed class EventsEndpoint(QueueStore queue, IWebhookTransport transport
     private readonly ConcurrentDictionary<string, long> _verified = new();
     private readonly SemaphoreSlim _verificationSlots = new(4);
     public const string EventName = "inbox.message_available";
+    public const string ApprovalEventName = "approval.request_available";
     private static readonly object EmptySchema = new { type = "object", properties = new { session_id = new { type = "string", description = "Must equal the authenticated session ID" } }, required = new[] { "session_id" }, additionalProperties = false };
-    public static object Catalog => new { events = new[] { new { name = EventName, description = "An inbox message is available for the authenticated session. Read with switchboard_read_inbox; receipt does not mean processing.", delivery = new[] { "webhook" }, inputSchema = EmptySchema,
-        payloadSchema = new { type = "object", properties = new { message_id = new { type = "string" }, session_id = new { type = "string" } }, required = new[] { "message_id", "session_id" }, additionalProperties = false } } } };
+    private static object InboxDefinition => new { name = EventName, description = "An inbox message is available for the authenticated session. Read with switchboard_read_inbox; receipt does not mean processing.", delivery = new[] { "webhook" }, inputSchema = EmptySchema,
+        payloadSchema = new { type = "object", properties = new { message_id = new { type = "string" }, session_id = new { type = "string" } }, required = new[] { "message_id", "session_id" }, additionalProperties = false } };
+    private static object ApprovalDefinition => new { name = ApprovalEventName,
+        description = "A pending connection request is available inside this authenticated manager's owner-issued scope. Inspect it with switchboard_approval_requests before deciding; this wake never grants permission. Subscription includes current eligible pending requests; no historical replay.",
+        delivery = new[] { "webhook" },
+        inputSchema = new { type = "object", properties = new { scope_id = new { type = "string", description = "Exact current owner-issued scope from switchboard_management_scopes" } }, required = new[] { "scope_id" }, additionalProperties = false },
+        payloadSchema = new { type = "object", properties = new { request_id = new { type = "string" }, scope_id = new { type = "string" }, session_id = new { type = "string" } }, required = new[] { "request_id", "scope_id", "session_id" }, additionalProperties = false } };
+    public static object Catalog => new { events = new[] { InboxDefinition } };
     private static string String(JsonElement e, string key) => e.TryGetProperty(key, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString()! : throw new SwitchboardException("invalid_argument", $"Require {key}");
     private static void RequireKeys(JsonElement e, params string[] allowed)
     {
@@ -18,23 +25,34 @@ public sealed class EventsEndpoint(QueueStore queue, IWebhookTransport transport
     }
     public async Task<object> Handle(string method, string session, JsonElement parameters, CancellationToken ct)
     {
-        if (method == "events/list") return Catalog;
+        if (method == "events/list") return new { events = queue.ManagementScopes(session).Count > 0 ? new[] { InboxDefinition, ApprovalDefinition } : [InboxDefinition] };
         RequireKeys(parameters, "name", "arguments", "delivery", "cursor", "ttlMs", "_meta");
-        if (String(parameters, "name") != EventName) throw new SwitchboardException("invalid_argument", "Unknown event");
-        var arguments = parameters.GetProperty("arguments"); RequireKeys(arguments, "session_id");
-        if (String(arguments, "session_id") != session) throw new SwitchboardException("unauthorized", "Cannot subscribe for another session");
+        var name = String(parameters, "name");
+        if (name is not (EventName or ApprovalEventName)) throw new SwitchboardException("invalid_argument", "Unknown event");
+        var arguments = parameters.GetProperty("arguments");
+        string? scopeId = null;
+        if (name == EventName)
+        {
+            RequireKeys(arguments, "session_id");
+            if (String(arguments, "session_id") != session) throw new SwitchboardException("unauthorized", "Cannot subscribe for another session");
+        }
+        else { RequireKeys(arguments, "scope_id"); scopeId = String(arguments, "scope_id"); }
         var delivery = parameters.GetProperty("delivery"); RequireKeys(delivery, "mode", "url", "secret");
         if (String(delivery, "mode") != "webhook") throw new SwitchboardException("invalid_argument", "Only webhook delivery supported");
         var url = String(delivery, "url");
-        if (method == "events/unsubscribe") { queue.Unsubscribe(session, url); return new { }; }
+        if (method == "events/unsubscribe") { queue.Unsubscribe(session, url, scopeId); return new { }; }
         if (method != "events/subscribe") throw new SwitchboardException("method_not_found", "Unknown event method");
         if (parameters.TryGetProperty("cursor", out var cursor) && cursor.ValueKind != JsonValueKind.Null)
-            throw new SwitchboardException("invalid_argument", "Events do not support replay; use the durable inbox");
+            throw new SwitchboardException("invalid_argument", name == ApprovalEventName
+                ? "Events do not support replay; inspect current work with switchboard_approval_requests"
+                : "Events do not support replay; use the durable inbox");
         long ttlMs = 3600000;
         if (parameters.TryGetProperty("ttlMs", out var ttl) && ttl.ValueKind != JsonValueKind.Null)
         { if (!ttl.TryGetInt64(out ttlMs) || ttlMs < 1000) throw new SwitchboardException("invalid_argument", "ttlMs must be at least 1000"); }
+        // Check manager authority before contacting any callback, and again inside the final save.
+        var ceiling = scopeId is null ? long.MaxValue : queue.ApprovalSubscriptionCeiling(session, scopeId);
         var secret = String(delivery, "secret"); SafeWebhookTransport.DecodeSecret(secret);
-        var id = QueueStore.SubscriptionId(session, url);
+        var id = scopeId is null ? QueueStore.SubscriptionId(session, url) : QueueStore.ApprovalSubscriptionId(session, url, scopeId);
         var cacheKey = id + ":" + QueueStore.HashToken(secret);
         var now = clock.GetUtcNow().ToUnixTimeSeconds();
         if (!_verified.TryGetValue(cacheKey, out var validUntil) || validUntil <= now)
@@ -49,8 +67,8 @@ public sealed class EventsEndpoint(QueueStore queue, IWebhookTransport transport
             }
             finally { _verificationSlots.Release(); }
         }
-        var expires = clock.GetUtcNow().ToUnixTimeSeconds() + Math.Min(86400, ttlMs / 1000);
-        queue.SaveVerifiedSubscription(session, url, secret, expires, protector);
+        var expires = Math.Min(ceiling, clock.GetUtcNow().ToUnixTimeSeconds() + Math.Min(86400, ttlMs / 1000));
+        queue.SaveVerifiedSubscription(session, url, secret, expires, protector, scopeId);
         return new { id, refreshBefore = DateTimeOffset.FromUnixTimeSeconds(expires).ToString("O"), cursor = (string?)null, truncated = false };
     }
 }
@@ -62,8 +80,14 @@ public sealed class EventWorker(QueueStore queue, IWebhookTransport transport, S
         {
             try
             {
-                var delivery = queue.ClaimEvent(protector);
-                if (delivery is null) { await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken); continue; }
+                var delivery = queue.ClaimEvent(protector, out var moreDueWork);
+                if (delivery is null)
+                {
+                    if (moreDueWork) await Task.Yield(); // Bound each transaction without mistaking backlog cleanup for idle time.
+                    else await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
+                    continue;
+                }
+                if (!queue.RevalidateEvent(delivery)) continue;
                 var outcome = await transport.SendAsync(delivery, stoppingToken);
                 queue.CompleteEvent(delivery, outcome);
             }

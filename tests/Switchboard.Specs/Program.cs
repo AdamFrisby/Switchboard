@@ -157,6 +157,7 @@ OperatorCases.Run(Check, root);
 await ApprovalCases.RunAsync(Check, root);
 ApprovalMaintenanceCases.Run(Check, root);
 RetentionCases.Run(Check, root);
+ApprovalEventCases.Run(Check, root);
 DeadlineCases.Run(Check, root);
 
 // In-memory HTTP handlers exercise the real request/challenge/signature code without external callbacks.
@@ -340,6 +341,33 @@ Check(headerMismatch.TryGetProperty("error", out _), "SDK rejects MCP2 header/bo
 fake.FailNext = true;
 var failedVerification = await Rpc(Token("http-b"), "events/subscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/failure", secret } }, v2: true);
 Check(failedVerification.GetProperty("error").GetProperty("code").GetInt32() == -32015 && failedVerification.GetProperty("error").GetProperty("data").GetProperty("reason").GetString() == "challenge_failed", "SDK preserves categorized callback verification error");
+var ordinaryEvents = await Rpc(Token("http-b"), "events/list", v2: true);
+var managerEvents = await Rpc(Token("http-a"), "events/list", v2: true);
+Check(ordinaryEvents.GetProperty("result").GetProperty("events").GetArrayLength() == 1 &&
+    managerEvents.GetProperty("result").GetProperty("events").GetArrayLength() == 2,
+    "MCP2 approval event discovery is available only to a currently delegated manager");
+var beforeVerification = fake.Verifications;
+var deniedApprovalSubscription = await Rpc(Token("http-b"), "events/subscribe", new { name = EventsEndpoint.ApprovalEventName,
+    arguments = new { scope_id = "http-scope" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/manager", secret } }, v2: true);
+Check(deniedApprovalSubscription.TryGetProperty("error", out _) && fake.Verifications == beforeVerification,
+    "foreign manager scope cannot trigger callback verification");
+var managerSubscription = await Rpc(Token("http-a"), "events/subscribe", new { name = EventsEndpoint.ApprovalEventName,
+    arguments = new { scope_id = "http-scope" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/manager", secret }, ttlMs = 86400000 }, v2: true);
+Check(managerSubscription.TryGetProperty("result", out _) && DateTimeOffset.Parse(managerSubscription.GetProperty("result").GetProperty("refreshBefore").GetString()!).ToUnixTimeSeconds() ==
+    httpQueue.ApprovalSubscriptionCeiling("http-a", "http-scope"), "actual MCP2 manager subscription caps requested TTL at owner-issued scope expiry");
+var availableApproval = httpQueue.RequestConnections(new("http-wake-request", "http-managed-a", ["http-managed-b"],
+    DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds(), httpQueue.PolicyStatus().Revision));
+var wake = httpQueue.ClaimEvent(new SecretProtector(new byte[32]))!;
+// Existing inbox events may precede this wake; consume only synthetic callback receipts.
+for (var i = 0; wake is not null && wake.ApprovalRequestId is null && i < 10; i++)
+{ httpQueue.CompleteEvent(wake, new(true, false, 202)); wake = httpQueue.ClaimEvent(new SecretProtector(new byte[32])); }
+Check(wake?.ApprovalRequestId == availableApproval.Id && wake.Owner == "http-a" && httpQueue.RevalidateEvent(wake),
+    "actual scoped subscription creates the manager's durable ID-only approval wake");
+httpQueue.RevokeManagerScope("http-scope");
+Check(!httpQueue.RevalidateEvent(wake!), "delegation revocation fences a previously claimed actual MCP approval wake");
+var managerUnsubscribe = await Rpc(Token("http-a"), "events/unsubscribe", new { name = EventsEndpoint.ApprovalEventName,
+    arguments = new { scope_id = "http-scope" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/manager" } }, v2: true);
+Check(managerUnsubscribe.TryGetProperty("result", out _), "former manager can idempotently stop its exact subscription after scope revocation");
 await app.StopAsync();
 await ClosureCases.RunAsync(root, Check);
 Console.WriteLine($"\n{passed} executable specifications passed. Synthetic data: {root}");

@@ -249,6 +249,7 @@ public sealed partial class QueueStore
         PolicyBytes(db, tx, body);
         Run(db, tx, "INSERT INTO connection_requests VALUES($id,$body,$fingerprint,$revision,$expires,$now,'pending',NULL,NULL)",
             ("$id", request.Id), ("$body", body), ("$fingerprint", fingerprint), ("$revision", request.PolicyRevision), ("$expires", request.ExpiresAt), ("$now", now));
+        EnqueueApprovalEvents(db, tx, request.Id);
         Audit(db, tx, "policy.connection_requested", request.Id, $"trusted runner; fingerprint={fingerprint}; revision={request.PolicyRevision}");
         var result = Approval(db, tx, request.Id); tx.Commit(); return result;
     }
@@ -409,6 +410,7 @@ public sealed partial class QueueStore
     public int PruneConnectionRequests()
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); var now = PolicyTime(db, tx); ExpireManagedRoutes(db, tx);
+        Run(db, tx, "DELETE FROM outbox WHERE approval_request_id IN (SELECT id FROM connection_requests WHERE expires_at<$cutoff AND NOT EXISTS(SELECT 1 FROM managed_routes r WHERE r.request_id=connection_requests.id))", ("$cutoff", now - 7 * 86400));
         var count = Run(db, tx, "DELETE FROM connection_requests WHERE expires_at<$cutoff AND NOT EXISTS(SELECT 1 FROM managed_routes r WHERE r.request_id=connection_requests.id)", ("$cutoff", now - 7 * 86400));
         Run(db, tx, "DELETE FROM manager_scopes WHERE NOT EXISTS(SELECT 1 FROM connection_requests r WHERE r.scope_id=manager_scopes.id) AND json_extract(body,'$.expiresAt')<$cutoff AND EXISTS(SELECT 1 FROM sessions s WHERE s.id=manager_scopes.session_id AND (s.revoked=1 OR s.closed=1 OR s.expires_at<=$now))", ("$cutoff", now - 7 * 86400), ("$now", now));
         Audit(db, tx, "policy.requests_pruned", "database", $"owner; removed={count}; seven-day post-expiry retention; audit retained"); tx.Commit(); return count;

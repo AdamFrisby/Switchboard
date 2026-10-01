@@ -5,41 +5,63 @@ namespace Switchboard;
 
 public sealed record Subscription(string Id, string Owner, string CallbackUrl, string Secret,
     string? PreviousSecret, long RotationUntil, long ExpiresAt);
-public sealed record EventDelivery(string Id, string SubscriptionId, string Owner, string MessageId,
+public sealed record EventDelivery(string Id, string SubscriptionId, string Owner, string? MessageId,
     string CallbackUrl, string Secret, string? PreviousSecret, long RotationUntil, string Body,
-    string LeaseReceipt, int Attempts, long SubscriptionRevision);
+    string LeaseReceipt, int Attempts, long SubscriptionRevision, string? ApprovalRequestId = null, string? ScopeId = null);
 
 public sealed partial class QueueStore
 {
-    private static void InitializeEvents(SqliteConnection db)
+    private static void InitializeEvents(SqliteConnection db, SqliteTransaction tx)
     {
-        Run(db, null, """
+        Run(db, tx, """
         CREATE TABLE IF NOT EXISTS subscriptions(
           id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES sessions(id), callback_url TEXT NOT NULL,
           secret TEXT NOT NULL, previous_secret TEXT, rotation_until INTEGER NOT NULL DEFAULT 0,
-          expires_at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, revision INTEGER NOT NULL DEFAULT 1);
+          expires_at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, revision INTEGER NOT NULL DEFAULT 1,
+          event_name TEXT NOT NULL DEFAULT 'inbox.message_available', scope_id TEXT);
         CREATE TABLE IF NOT EXISTS outbox(
           id TEXT PRIMARY KEY, subscription_id TEXT NOT NULL REFERENCES subscriptions(id),
-          message_id TEXT NOT NULL REFERENCES messages(id), body TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending',
+          message_id TEXT REFERENCES messages(id), approval_request_id TEXT, body TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending',
           attempts INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL, lease_receipt TEXT,
-          lease_until INTEGER, last_status INTEGER, UNIQUE(subscription_id,message_id));
-        CREATE INDEX IF NOT EXISTS due_events ON outbox(state,next_attempt);
+          lease_until INTEGER, last_status INTEGER, UNIQUE(subscription_id,message_id), UNIQUE(subscription_id,approval_request_id),
+          CHECK((message_id IS NULL) <> (approval_request_id IS NULL)));
         """);
-        // Additive migration from the first prototype, serialized across simultaneous process starts.
-        using var tx = db.BeginTransaction(deferred: false);
-        var hasRevision = false;
+        // One write transaction preserves old message leases/IDs/receipts while adding a second
+        // typed subject to the existing outbox. No synthetic message, route or second queue.
+        var columns = new HashSet<string>(StringComparer.Ordinal);
         using (var cmd = Command(db, tx, "PRAGMA table_info(subscriptions)"))
-        using (var reader = cmd.ExecuteReader()) while (reader.Read()) hasRevision |= reader.GetString(1) == "revision";
-        if (!hasRevision) Run(db, tx, "ALTER TABLE subscriptions ADD COLUMN revision INTEGER NOT NULL DEFAULT 1");
-        tx.Commit();
+        using (var reader = cmd.ExecuteReader()) while (reader.Read()) columns.Add(reader.GetString(1));
+        if (!columns.Contains("revision")) Run(db, tx, "ALTER TABLE subscriptions ADD COLUMN revision INTEGER NOT NULL DEFAULT 1");
+        if (!columns.Contains("event_name")) Run(db, tx, "ALTER TABLE subscriptions ADD COLUMN event_name TEXT NOT NULL DEFAULT 'inbox.message_available'");
+        if (!columns.Contains("scope_id")) Run(db, tx, "ALTER TABLE subscriptions ADD COLUMN scope_id TEXT");
+        var hasApproval = false;
+        using (var cmd = Command(db, tx, "PRAGMA table_info(outbox)"))
+        using (var reader = cmd.ExecuteReader()) while (reader.Read()) hasApproval |= reader.GetString(1) == "approval_request_id";
+        if (!hasApproval) Run(db, tx, """
+            ALTER TABLE outbox RENAME TO outbox_inbox_legacy;
+            CREATE TABLE outbox(
+              id TEXT PRIMARY KEY,subscription_id TEXT NOT NULL REFERENCES subscriptions(id),
+              message_id TEXT REFERENCES messages(id),approval_request_id TEXT,body TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending',
+              attempts INTEGER NOT NULL DEFAULT 0,next_attempt INTEGER NOT NULL,lease_receipt TEXT,lease_until INTEGER,last_status INTEGER,
+              UNIQUE(subscription_id,message_id),UNIQUE(subscription_id,approval_request_id),
+              CHECK((message_id IS NULL) <> (approval_request_id IS NULL)));
+            INSERT INTO outbox(id,subscription_id,message_id,body,state,attempts,next_attempt,lease_receipt,lease_until,last_status)
+              SELECT id,subscription_id,message_id,body,state,attempts,next_attempt,lease_receipt,lease_until,last_status FROM outbox_inbox_legacy;
+            DROP TABLE outbox_inbox_legacy;
+            """);
+        Run(db, tx, "CREATE INDEX IF NOT EXISTS due_events ON outbox(state,next_attempt)");
     }
     public static string SubscriptionId(string owner, string callbackUrl) =>
         "sub_" + Hash(JsonSerializer.Serialize(new { owner, callbackUrl, name = "inbox.message_available" }));
-    public string SaveVerifiedSubscription(string owner, string url, string secret, long expiresAt, SecretProtector protector)
+    public static string ApprovalSubscriptionId(string owner, string callbackUrl, string scopeId) =>
+        "sub_" + Hash(JsonSerializer.Serialize(new { owner, callbackUrl, name = "approval.request_available", scopeId }));
+    public string SaveVerifiedSubscription(string owner, string url, string secret, long expiresAt, SecretProtector protector, string? scopeId = null)
     {
-        var id = SubscriptionId(owner, url);
+        var id = scopeId is null ? SubscriptionId(owner, url) : ApprovalSubscriptionId(owner, url, scopeId);
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); Active(db, tx, owner);
         if (expiresAt <= Now || expiresAt > Now + 86400) throw new SwitchboardException("invalid_argument", "Subscription expiry out of bounds");
+        if (scopeId is not null && expiresAt > RequireManager(db, tx, owner, scopeId).ExpiresAt)
+            throw new SwitchboardException("invalid_argument", "Subscription cannot outlive the delegated manager scope");
         var count = Scalar<long>(db, tx, "SELECT count(*) FROM subscriptions WHERE owner=$o AND active=1 AND expires_at>$now AND id<>$id", ("$o", owner), ("$now", Now), ("$id", id));
         if (Scalar<long>(db, tx, "SELECT count(*) FROM subscriptions WHERE owner=$o AND id<>$id", ("$o", owner), ("$id", id)) >= 64)
             throw new SwitchboardException("backpressure", "Maximum 64 retained callback identities per session");
@@ -56,24 +78,26 @@ public sealed partial class QueueStore
             }
         }
         Run(db, tx, """
-            INSERT INTO subscriptions(id,owner,callback_url,secret,previous_secret,rotation_until,expires_at)
-            VALUES($id,$o,$url,$secret,$previous,$rotation,$expires)
+            INSERT INTO subscriptions(id,owner,callback_url,secret,previous_secret,rotation_until,expires_at,event_name,scope_id)
+            VALUES($id,$o,$url,$secret,$previous,$rotation,$expires,$event,$scope)
             ON CONFLICT(id) DO UPDATE SET secret=excluded.secret,previous_secret=excluded.previous_secret,
             rotation_until=excluded.rotation_until,expires_at=excluded.expires_at,active=1,revision=subscriptions.revision+1
-            """, ("$id", id), ("$o", owner), ("$url", url), ("$secret", protector.Protect(secret, id)), ("$previous", previous), ("$rotation", rotationUntil), ("$expires", expiresAt));
+            """, ("$id", id), ("$o", owner), ("$url", url), ("$secret", protector.Protect(secret, id)), ("$previous", previous), ("$rotation", rotationUntil), ("$expires", expiresAt),
+            ("$event", scopeId is null ? EventsEndpoint.EventName : EventsEndpoint.ApprovalEventName), ("$scope", scopeId));
+        if (scopeId is not null) SeedApprovalEvents(db, tx, id, owner, scopeId);
         Audit(db, tx, "subscription.verified", id, owner); tx.Commit(); return id;
     }
-    public void Unsubscribe(string owner, string url)
+    public void Unsubscribe(string owner, string url, string? scopeId = null)
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); Active(db, tx, owner);
-        var id = SubscriptionId(owner, url);
+        var id = scopeId is null ? SubscriptionId(owner, url) : ApprovalSubscriptionId(owner, url, scopeId);
         Run(db, tx, "UPDATE subscriptions SET active=0 WHERE id=$id AND owner=$o; UPDATE outbox SET state='cancelled',lease_receipt=NULL WHERE subscription_id=$id AND state IN ('pending','leased')", ("$id", id), ("$o", owner));
         Audit(db, tx, "subscription.stopped", id, owner); tx.Commit();
     }
     private void EnqueueEvents(SqliteConnection db, SqliteTransaction tx, string messageId, string recipient, long timestamp, bool reissue = false)
     {
         var subscriptions = new List<string>();
-        using (var cmd = Command(db, tx, "SELECT id FROM subscriptions WHERE owner=$o AND active=1 AND expires_at>$now", ("$o", recipient), ("$now", Now)))
+        using (var cmd = Command(db, tx, "SELECT id FROM subscriptions WHERE owner=$o AND event_name='inbox.message_available' AND active=1 AND expires_at>$now", ("$o", recipient), ("$now", Now)))
         using (var reader = cmd.ExecuteReader()) while (reader.Read()) subscriptions.Add(reader.GetString(0));
         foreach (var subscription in subscriptions)
         {
@@ -93,33 +117,46 @@ public sealed partial class QueueStore
         }
     }
     public EventDelivery? ClaimEvent(SecretProtector protector)
+        => ClaimEvent(protector, out _);
+    internal EventDelivery? ClaimEvent(SecretProtector protector, out bool moreDueWork)
     {
+        moreDueWork = false;
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); Expire(db, tx);
-        Run(db, tx, """
-            UPDATE outbox SET state='cancelled',lease_receipt=NULL WHERE state IN ('pending','leased') AND (
-              NOT EXISTS(SELECT 1 FROM subscriptions s JOIN sessions a ON a.id=s.owner
-                WHERE s.id=outbox.subscription_id AND s.active=1 AND s.expires_at>$now AND a.revoked=0 AND a.closed=0 AND a.expires_at>$now)
-              OR NOT EXISTS(SELECT 1 FROM messages m JOIN routes r ON r.sender=m.sender AND r.recipient=m.recipient
-                JOIN sessions a ON a.id=m.sender WHERE m.id=outbox.message_id AND m.state IN ('pending','leased')
-                AND a.revoked=0 AND ((a.closed=1 AND a.closed_at<a.expires_at) OR (a.closed=0 AND a.expires_at>$now)) AND m.recipient=(SELECT owner FROM subscriptions WHERE id=outbox.subscription_id)));
-            UPDATE outbox SET state='dead' WHERE state='leased' AND lease_until<=$now AND attempts>=8;
-            """, ("$now", Now));
-        EventDelivery? delivery = null;
-        using (var cmd = Command(db, tx, """
-            SELECT o.id,s.id,s.owner,o.message_id,s.callback_url,s.secret,s.previous_secret,s.rotation_until,o.body,o.attempts,s.revision
-            FROM outbox o JOIN subscriptions s ON s.id=o.subscription_id JOIN messages m ON m.id=o.message_id
-            WHERE ((o.state='pending' AND o.next_attempt<=$now) OR (o.state='leased' AND o.lease_until<=$now))
-            AND o.attempts<8 AND m.recipient=s.owner ORDER BY o.next_attempt,o.id LIMIT 1
+        Run(db, tx, "UPDATE outbox SET state='dead',lease_receipt=NULL WHERE ((state='leased' AND lease_until<=$now) OR state='pending') AND attempts>=8", ("$now", Now));
+        var candidates = new List<string>();
+        using (var command = Command(db, tx, """
+            SELECT id FROM outbox WHERE ((state='pending' AND next_attempt<=$now) OR (state='leased' AND lease_until<=$now))
+            AND attempts<8 ORDER BY next_attempt,id LIMIT 100
             """, ("$now", Now)))
-        using (var reader = cmd.ExecuteReader()) if (reader.Read())
+        using (var reader = command.ExecuteReader()) while (reader.Read()) candidates.Add(reader.GetString(0));
+        foreach (var id in candidates)
         {
-            var sub = reader.GetString(1);
-            delivery = new(reader.GetString(0), sub, reader.GetString(2), reader.GetString(3), reader.GetString(4),
-                protector.Unprotect(reader.GetString(5), sub), reader.IsDBNull(6) ? null : protector.Unprotect(reader.GetString(6), sub),
-                reader.GetInt64(7), reader.GetString(8), Guid.NewGuid().ToString("N"), reader.GetInt32(9) + 1, reader.GetInt64(10));
+            if (!EventEligible(db, tx, id))
+            {
+                Run(db, tx, "UPDATE outbox SET state='cancelled',lease_receipt=NULL,lease_until=NULL WHERE id=$id", ("$id", id));
+                continue;
+            }
+            EventDelivery delivery;
+            using (var command = Command(db, tx, """
+                SELECT o.id,s.id,s.owner,o.message_id,s.callback_url,s.secret,s.previous_secret,s.rotation_until,o.body,o.attempts,s.revision,o.approval_request_id,s.scope_id
+                FROM outbox o JOIN subscriptions s ON s.id=o.subscription_id WHERE o.id=$id
+                """, ("$id", id)))
+            using (var reader = command.ExecuteReader())
+            {
+                reader.Read(); var sub = reader.GetString(1);
+                delivery = new(reader.GetString(0), sub, reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3), reader.GetString(4),
+                    protector.Unprotect(reader.GetString(5), sub), reader.IsDBNull(6) ? null : protector.Unprotect(reader.GetString(6), sub),
+                    reader.GetInt64(7), reader.GetString(8), Guid.NewGuid().ToString("N"), reader.GetInt32(9) + 1, reader.GetInt64(10),
+                    reader.IsDBNull(11) ? null : reader.GetString(11), reader.IsDBNull(12) ? null : reader.GetString(12));
+            }
+            Run(db, tx, "UPDATE outbox SET state='leased',attempts=attempts+1,lease_receipt=$lease,lease_until=$until WHERE id=$id",
+                ("$lease", delivery.LeaseReceipt), ("$until", Now + 30), ("$id", delivery.Id));
+            tx.Commit(); return delivery;
         }
-        if (delivery is not null) Run(db, tx, "UPDATE outbox SET state='leased',attempts=attempts+1,lease_receipt=$lease,lease_until=$until WHERE id=$id", ("$lease", delivery.LeaseReceipt), ("$until", Now + 30), ("$id", delivery.Id));
-        tx.Commit(); return delivery;
+        moreDueWork = candidates.Count == 100 && Scalar<long>(db, tx, """
+            SELECT EXISTS(SELECT 1 FROM outbox WHERE ((state='pending' AND next_attempt<=$now) OR (state='leased' AND lease_until<=$now)) AND attempts<8)
+            """, ("$now", Now)) == 1;
+        tx.Commit(); return null;
     }
     public void CompleteEvent(EventDelivery delivery, WebhookOutcome outcome)
     {
