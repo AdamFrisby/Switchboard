@@ -18,7 +18,7 @@ public static class ApprovalCli
           ... manager-revoke SCOPE
           ... connections-request --id REQUEST --sender SESSION --recipients SESSION,SESSION
               --expires-at ISO8601 --revision CURRENT_POLICY_REVISION
-          ... approvals [--state pending|approved|denied|revoked] [--limit 20] [--after REQUEST_ID]
+          ... approvals [--state pending|approved|denied|revoked|expired] [--limit 20] [--after REQUEST_ID]
           ... approval-approve REQUEST --fingerprint REVIEWED_HASH --revision REVIEWED_POLICY_REVISION
           ... approval-deny REQUEST --fingerprint REVIEWED_HASH --revision REVIEWED_POLICY_REVISION
           ... approval-revoke REQUEST

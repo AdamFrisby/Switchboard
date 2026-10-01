@@ -155,6 +155,7 @@ Denied(() => SafeWebhookTransport.DecodeSecret("whsec_YQ=="), "invalid_argument"
 
 OperatorCases.Run(Check, root);
 await ApprovalCases.RunAsync(Check, root);
+ApprovalMaintenanceCases.Run(Check, root);
 DeadlineCases.Run(Check, root);
 
 // In-memory HTTP handlers exercise the real request/challenge/signature code without external callbacks.

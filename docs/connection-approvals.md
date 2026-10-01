@@ -80,6 +80,9 @@ the ordinary send/read/ack flow. `policy-audit` records the trusted actor, scope
 policy revision; it omits credentials and message bodies. `approval-revoke REQUEST` removes that
 approval's managed routes. `manager-revoke SCOPE` removes all remaining routes from that delegation.
 
+Expired requests leave the pending page automatically. Inspect their unchanged fingerprint and
+deadline with `approvals --state expired`; an expired request cannot be approved or renewed by replay.
+
 ## Lifecycle and limits
 
 - Each managed route has the request's original absolute expiry. A message accepted through it is

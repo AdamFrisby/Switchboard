@@ -37,6 +37,8 @@ public sealed partial class QueueStore
         Run(db, tx, "UPDATE policy_control SET last_seen=$now WHERE id=1", ("$now", now)); return now;
     }
     private static long Revision(SqliteConnection db, SqliteTransaction? tx) => Scalar<long>(db, tx, "SELECT revision FROM policy_control WHERE id=1");
+    private static void ExpireConnectionRequests(SqliteConnection db, SqliteTransaction tx, long now)
+        => Run(db, tx, "UPDATE connection_requests SET state='expired' WHERE state='pending' AND expires_at<=$now", ("$now", now));
     private static void ExpectedRevision(SqliteConnection db, SqliteTransaction tx, long expected)
     { if (expected != Revision(db, tx)) throw new SwitchboardException("policy_changed", "Policy changed; inspect the current policy and create a new reviewed request"); }
     private long AdvanceRevision(SqliteConnection db, SqliteTransaction tx)
@@ -266,10 +268,12 @@ public sealed partial class QueueStore
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); var now = PolicyTime(db, tx);
         if ((managerSession is null) != (scopeId is null)) throw new SwitchboardException("management_denied", "An exact manager session and scope are required together");
         var scope = managerSession is null ? null : RequireManager(db, tx, managerSession, scopeId!, approve ? "approve" : "deny");
+        ExpireConnectionRequests(db, tx, now);
         var frozen = Frozen(db, tx, requestId); var current = Approval(db, tx, requestId);
         if (current.Fingerprint != fingerprint || current.PolicyRevision != expectedPolicyRevision)
             throw new SwitchboardException("request_conflict", "Decision does not match the reviewed immutable request");
         RequireConnectionScope(db, tx, frozen, scope);
+        if (current.State == "expired") throw new SwitchboardException("request_expired", "Connection request expired before decision");
         if (current.State != "pending")
         {
             if (current.State != (approve ? "approved" : "denied") || current.ManagerScopeId != scopeId)
@@ -344,6 +348,7 @@ public sealed partial class QueueStore
     public PolicyOverview PolicyStatus()
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
+        ExpireConnectionRequests(db, tx, Now);
         var profiles = new List<WorkerProfileView>(); var ceilings = new List<ProfileConnection>();
         using (var command = Command(db, tx, "SELECT body,revision,enabled FROM worker_profiles ORDER BY id"))
         using (var reader = command.ExecuteReader()) while (reader.Read()) profiles.Add(new(JsonSerializer.Deserialize<WorkerProfile>(reader.GetString(0), PolicyJson)!, reader.GetInt64(1), reader.GetInt32(2) == 1));
@@ -364,11 +369,12 @@ public sealed partial class QueueStore
     public IReadOnlyList<ConnectionApproval> ListConnectionRequests(string? managerSession = null, string? scopeId = null,
         string? state = null, int limit = 20, string? afterId = null)
     {
-        if (limit is < 1 or > 100 || state is not (null or "pending" or "approved" or "denied" or "revoked"))
+        if (limit is < 1 or > 100 || state is not (null or "pending" or "approved" or "denied" or "revoked" or "expired"))
             throw new SwitchboardException("invalid_argument", "Use a known request state and limit 1..100");
         if ((managerSession is null) != (scopeId is null)) throw new SwitchboardException("management_denied", "Exact session and scope must be supplied together");
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
         var scope = managerSession is null ? null : RequireManager(db, tx, managerSession, scopeId!);
+        ExpireConnectionRequests(db, tx, Now);
         var ids = new List<string>();
         using (var command = Command(db, tx, "SELECT id FROM connection_requests WHERE ($state IS NULL OR state=$state) AND ($after IS NULL OR id>$after) ORDER BY id", ("$state", state), ("$after", afterId)))
         using (var reader = command.ExecuteReader()) while (reader.Read()) ids.Add(reader.GetString(0));
