@@ -2,9 +2,9 @@
 
 This foundation adds reusable worker profiles and a reviewable connection workflow to the existing
 exact-session broker. It does not register live agents, issue credentials, deploy a service or claim
-that every standalone client supports manager tools. The existing standalone bridge deliberately
-continues to expose only its messaging allowlist. A directly configured authenticated MCP client can
-use the separately authorized manager tools.
+that every standalone client supports manager tools. The generic standalone and Codex bridges
+continue to expose only messaging. The native Copilot launcher supports explicit manager opt-in;
+a directly configured authenticated MCP client may also use these separately authorized tools.
 
 ## Trust and identity
 
@@ -113,7 +113,12 @@ deadline with `approvals --state expired`; an expired request cannot be approved
   Full broker message/session/audit retention and
   automated maintenance are separate operational work; this command does not pretend to provide it.
 
-The executable regression suite uses synthetic identities only. The next integration step is a
-trusted launcher's ergonomic request/resume flow and an explicitly selected manager-client setup,
-followed by operator acceptance at the intended scale. A thin UI can consume these same decisions
-later without redefining the authority model.
+The native Copilot launcher now supports an explicit `--management-tools true` option, with
+matching current scopes checked against the local registry and actual broker before launch.
+Follow the [native manager setup](copilot-native.md#owner-delegated-manager-sessions). Ordinary
+native launches and the generic standalone/Codex bridges keep their messaging-only catalogs.
+
+The executable regression suite uses synthetic identities only. Further integration work includes
+the trusted launcher's ergonomic request/resume flow, approval-request wake events, a real-client
+manager run and operator acceptance at the intended scale. A thin UI can consume these same
+decisions later without redefining the authority model.

@@ -242,9 +242,13 @@ var nativeArgs = new[] { "--database", "/synthetic/db", "--copilot", "/synthetic
     "--project", "synthetic", "--workspace", "/synthetic/workspace", "--broker", "http://127.0.0.1:1/mcp",
     "--token-env", "APPROVED_SESSION_CREDENTIAL", "--prompt", "synthetic" };
 Check(NativeCopilotCommand.Parse(nativeArgs)["token-env"] == "APPROVED_SESSION_CREDENTIAL", "native CLI accepts an environment variable name without credential argv");
+Check(!NativeCopilotCommand.Parse(nativeArgs).ContainsKey("management-tools") &&
+    NativeCopilotCommand.Parse([.. nativeArgs, "--management-tools", "true"])["management-tools"] == "true" &&
+    NativeCopilotCommand.Parse([.. nativeArgs, "--management-tools", "false"])["management-tools"] == "false",
+    "native CLI manager exposure is an explicit boolean opt-in and defaults off");
 await Denied(() => { NativeCopilotCommand.ValidateProviderVariableNames(["COPILOT_PROVIDER_API_KEY", "COPILOT_PROVIDER_API_KEY_COMMAND"]); return Task.CompletedTask; },
     "unsupported_provider_configuration", "native CLI rejects unsupported provider identity overrides instead of silently falling back to a static key");
-foreach (var suffix in new[] { new[] { "--resume", "previous" }, new[] { "--session", "replacement" }, new[] { "--timeout-seconds", "3601" } })
+foreach (var suffix in new[] { new[] { "--resume", "previous" }, new[] { "--session", "replacement" }, new[] { "--timeout-seconds", "3601" }, new[] { "--management-tools", "any-scope" } })
 {
     var denied = false;
     try { NativeCopilotCommand.Parse([.. nativeArgs, .. suffix]); } catch (ArgumentException) { denied = true; }

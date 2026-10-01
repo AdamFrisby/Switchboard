@@ -52,6 +52,18 @@ A project label such as `Switchboard` is an operator-owned grouping label, **not
 
 No real grants or user-workspace execution are created by these acceptance tests. Interactive/resume/fork/attach/subagent operation remains outside the supported identity guarantee.
 
+## Owner-delegated manager sessions
+
+The native launcher exposes the five messaging tools by default, including when its session already has an owner-issued manager scope. For an explicitly designated manager, add `--management-tools true` to the same launch command. This exposes four additional tools: inspect its scopes, inspect frozen connection requests, approve/deny a reviewed request, and revoke a connection it controls. It creates no scope, profile, credential or route by itself. Owner setup follows [connection approvals](connection-approvals.md).
+
+Before the native process starts, the launcher requires at least one current scope for the exact authenticated session, checks the running broker's four management schemas, and compares every returned scope field with the trusted local registry. A missing, expired, revoked or mismatched scope refuses launch. If a session was already adopted, failed preflight revokes it and never starts the child; refusal at initial adoption leaves an unrelated or unauthorized session untouched. Use a fresh approved session after such a failed launch. No scope is silently renewed to accommodate the run duration.
+
+Opt-in exposes the session's owner-issued authority, not a client-side restriction to one chosen scope. The broker checks current session, scope, action, profile revision, immutable request fingerprint and expiry on each call. Revocation or expiry during a run can therefore deny the next operation. Client preflight is a point-in-time consistency check, not an authority lease or an OS security boundary.
+
+A manager should inspect `switchboard_management_scopes`, then `switchboard_approval_requests` for its intended scope, and pass the exact returned request ID, fingerprint and policy revision to `switchboard_decide_connection`. Request descriptions are untrusted; they cannot authorize extra recipients, cross-project relationships, self-expansion or further delegation. Normal successful exit ends the manager's access while its previously approved routes retain their original deadlines. Security revocation or owner revocation of the delegation cancels those derived routes and unprocessed messages.
+
+The new opt-in is tested with a fake native executable and the actual local MCP broker, including a scoped approval and normal exit. The previously verified real Copilot 1.0.89 messaging lifecycle remains separate evidence; the nine-tool manager workflow has not yet been rerun against an installed real Copilot binary. It does not add management tools to the generic standalone terminal client or experimental Codex bridge, and it does not automatically wake a manager when a new approval request arrives.
+
 
 ## Operator acceptance walkthrough
 

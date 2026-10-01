@@ -13,9 +13,12 @@ internal static class NativeCopilotCommand
           switchboard-standalone copilot --database EXISTING_DB --copilot ABSOLUTE_EXECUTABLE
               --session UUID --project PROJECT --workspace ABSOLUTE_DIRECTORY --broker http://127.0.0.1:5080/mcp
               --token-env APPROVED_SESSION_CREDENTIAL --prompt "YOUR PROMPT" [--timeout-seconds 600]
+              [--management-tools true]
 
         Register the same UUID first with harness copilot-native and the exact project and actual cwd.
         The existing credential is read from the named environment variable, never from argv.
+        Management tools are opt-in and require matching existing owner-issued scopes for this session.
+        The option exposes scoped inspect/approve/deny/revoke; it never creates or expands authority.
         Only explicitly allowlisted COPILOT_PROVIDER_* values and COPILOT_MODEL are passed to the child.
         Require BASE_URL, TYPE, WIRE_API, MODEL or MODEL_ID, MAX_PROMPT_TOKENS and MAX_OUTPUT_TOKENS.
         HTTPS providers additionally require one existing API_KEY or BEARER_TOKEN. Provider usage may cost money.
@@ -45,13 +48,15 @@ internal static class NativeCopilotCommand
             if (!args[i].StartsWith("--", StringComparison.Ordinal) || i + 1 >= args.Length)
                 throw new ArgumentException("Use --name value pairs; see copilot --help");
             var name = args[i][2..];
-            if ((!required.Contains(name) && name != "timeout-seconds") || !result.TryAdd(name, args[i + 1]))
+            if ((!required.Contains(name) && name is not ("timeout-seconds" or "management-tools")) || !result.TryAdd(name, args[i + 1]))
                 throw new ArgumentException("Unknown or repeated option; see copilot --help");
         }
         foreach (var name in required)
             if (!result.TryGetValue(name, out var value) || string.IsNullOrWhiteSpace(value))
                 throw new ArgumentException($"Missing --{name}; see copilot --help");
         if (!ValidEnvironmentName(result["token-env"])) throw new ArgumentException("--token-env must name an environment variable, not contain a credential");
+        if (result.TryGetValue("management-tools", out var management) && management is not ("true" or "false"))
+            throw new ArgumentException("--management-tools must be true or false");
         if (result.TryGetValue("timeout-seconds", out var timeout) &&
             (!int.TryParse(timeout, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) || seconds is < 1 or > 3600))
             throw new ArgumentException("--timeout-seconds must be 1..3600");
@@ -86,7 +91,8 @@ internal static class NativeCopilotCommand
         var timeout = values.TryGetValue("timeout-seconds", out var text)
             ? TimeSpan.FromSeconds(int.Parse(text, CultureInfo.InvariantCulture)) : TimeSpan.FromMinutes(10);
         var options = new NativeCopilotOptions(values["copilot"], launch, values["session"], credential,
-            new Uri(values["broker"], UriKind.Absolute), values["prompt"], provider, runTimeout: timeout);
+            new Uri(values["broker"], UriKind.Absolute), values["prompt"], provider, runTimeout: timeout,
+            enableManagementTools: values.GetValueOrDefault("management-tools") == "true");
         using var stop = new CancellationTokenSource();
         ConsoleCancelEventHandler interrupt = (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.CancelKeyPress += interrupt;

@@ -81,6 +81,15 @@ public sealed class BrokerToolClient : IBrokerTools, IDisposable
     public async Task<BrokerResult> CallAsync(string name, JsonElement arguments, CancellationToken cancellationToken = default)
     {
         if (!ToolCatalog.IsAllowed(name)) throw new BridgeException("tool_denied", "Tool is outside the bridge allowlist");
+        return await CallCoreAsync(name, arguments, cancellationToken);
+    }
+
+    // Trusted native-launch preflight only. Generic bridge callers retain the five-tool allowlist.
+    internal Task<BrokerResult> ManagementScopesAsync(CancellationToken cancellationToken = default)
+        => CallCoreAsync("switchboard_management_scopes", Wire.Json(new { }), cancellationToken);
+
+    private async Task<BrokerResult> CallCoreAsync(string name, JsonElement arguments, CancellationToken cancellationToken)
+    {
         var result = await RequestAsync("tools/call", new() { ["name"] = name, ["arguments"] = JsonNode.Parse(arguments.GetRawText()) }, cancellationToken);
         if (!result.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
             throw new BridgeException("invalid_result", "Broker tool returned unsupported content");

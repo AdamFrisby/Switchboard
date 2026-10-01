@@ -20,13 +20,14 @@ public sealed class NativeCopilotOptions
     public Uri BrokerEndpoint { get; }
     public TimeSpan StartupTimeout { get; }
     public TimeSpan RunTimeout { get; }
+    public bool EnableManagementTools { get; }
     internal string Credential { get; }
     internal string Prompt { get; }
     internal IReadOnlyDictionary<string, string> ProviderEnvironment { get; }
 
     public NativeCopilotOptions(string executablePath, TrustedLaunch launch, string sessionId,
         string credential, Uri brokerEndpoint, string prompt, IReadOnlyDictionary<string, string> providerEnvironment,
-        TimeSpan? startupTimeout = null, TimeSpan? runTimeout = null)
+        TimeSpan? startupTimeout = null, TimeSpan? runTimeout = null, bool enableManagementTools = false)
     {
         ArgumentNullException.ThrowIfNull(launch);
         ArgumentNullException.ThrowIfNull(providerEnvironment);
@@ -53,6 +54,7 @@ public sealed class NativeCopilotOptions
             throw Invalid("Credentials must not appear in launch arguments, binding fields, or provider configuration values");
         ExecutablePath = Path.GetFullPath(executablePath);
         Launch = launch; SessionId = sessionId; Credential = credential; BrokerEndpoint = brokerEndpoint; Prompt = prompt;
+        EnableManagementTools = enableManagementTools;
     }
 
     private static readonly HashSet<string> ProviderKeys = new(StringComparer.Ordinal)
@@ -109,6 +111,7 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
     private readonly QueueStore _store;
     private readonly NativeCopilotOptions _options;
     private readonly SessionView _binding;
+    private readonly string[] _toolNames;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
     private string? _credential;
@@ -121,7 +124,10 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
     public bool ClosureConfirmed => Volatile.Read(ref _authorityEnded) && _terminalState == "closed";
     public bool SameInstanceConfirmed => Volatile.Read(ref _authorityEnded) && _brokerInstance is not null;
     private NativeCopilotLauncher(QueueStore store, NativeCopilotOptions options, SessionView binding)
-    { _store = store; _options = options; _binding = binding; _credential = options.Credential; }
+    {
+        _store = store; _options = options; _binding = binding; _credential = options.Credential;
+        _toolNames = options.EnableManagementTools ? [.. ToolNames, .. NativeManagementPreflight.ToolNames] : ToolNames;
+    }
 
     /// <summary>
     /// Transfers cleanup responsibility only after credential, UUID, harness, project, workspace and
@@ -144,6 +150,8 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
             session.ExpiresAt > now.AddDays(1).ToUnixTimeSeconds() ||
             session.ExpiresAt <= now.Add(options.StartupTimeout + options.RunTimeout + TimeSpan.FromSeconds(10)).ToUnixTimeSeconds())
             throw BindingMismatch();
+        if (options.EnableManagementTools)
+            NativeManagementPreflight.RequireLocalScopes(store.ManagementScopes(options.SessionId), options.SessionId);
         return new(store, options, session);
     }
     private static BridgeException BindingMismatch() => new("native_binding_mismatch", "The credential must match the approved UUID, native harness, project, workspace and bounded unexpired lifetime");
@@ -179,8 +187,18 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
                         var info = await broker.CallAsync("switchboard_session_info", Wire.Json(new { }), startup.Token);
                         if (broker.InstanceId != _brokerInstance || !broker.SupportsSessionClose) throw new BridgeException("broker_instance_changed", "Broker changed during authenticated preflight");
                         VerifyRemoteBinding(info);
+                        BrokerResult? managementScopes = null;
+                        if (_options.EnableManagementTools)
+                        {
+                            NativeManagementPreflight.VerifyCatalog(await broker.ListToolsAsync(startup.Token));
+                            managementScopes = await broker.ManagementScopesAsync(startup.Token);
+                            if (broker.InstanceId != _brokerInstance || !broker.SupportsSessionClose)
+                                throw new BridgeException("broker_instance_changed", "Broker changed during authenticated management preflight");
+                        }
                         // Recheck the local verifier immediately before the trusted process receives the bearer.
                         if (_store.Authenticate(_credential!) != SessionId) throw BindingMismatch();
+                        if (managementScopes is not null)
+                            NativeManagementPreflight.VerifyScopes(managementScopes, _store.ManagementScopes(SessionId), SessionId);
                         state = Directory.CreateTempSubdirectory("switchboard-native-").FullName;
                         if (OperatingSystem.IsLinux()) File.SetUnixFileMode(state, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
                         await File.WriteAllTextAsync(Path.Combine(state, "config.json"),
@@ -194,7 +212,7 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
                         var config = JsonSerializer.SerializeToUtf8Bytes(new
                         {
                             mcpServers = new { switchboard = new { type = "http", url = _options.BrokerEndpoint.AbsoluteUri,
-                                headers = new Dictionary<string, string> { ["Authorization"] = "Bearer " + _credential }, tools = ToolNames } }
+                                headers = new Dictionary<string, string> { ["Authorization"] = "Bearer " + _credential }, tools = _toolNames } }
                         });
                         if (config.Length > 4096) throw new BridgeException("native_config_invalid", "Native MCP configuration exceeds the anonymous-pipe bound");
                         await pipe.WriteAsync(config, startup.Token);
@@ -297,7 +315,7 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
             "--no-custom-instructions", "--no-auto-update", "--disable-builtin-mcps", "--no-remote", "--no-remote-export",
             "--no-bash-env", "--no-ask-user", "--log-level=none", "--session-id=" + SessionId,
             "--additional-mcp-config=@/proc/self/fd/" + descriptor,
-            "--available-tools=" + string.Join(',', ToolNames.Select(name => "switchboard/" + name)),
+            "--available-tools=" + string.Join(',', _toolNames.Select(name => "switchboard/" + name)),
             "--allow-tool=switchboard", "--secret-env-vars=COPILOT_PROVIDER_API_KEY,COPILOT_PROVIDER_BEARER_TOKEN", "-p", _options.Prompt
         }) start.ArgumentList.Add(argument);
         return start;

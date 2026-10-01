@@ -52,10 +52,10 @@ internal static class NativeCopilotCases
             return (id, token);
         }
         NativeCopilotOptions Options((string Id, string Token) s, string mode = "normal", string? path = null, Uri? broker = null,
-            TrustedLaunch? binding = null, Dictionary<string, string>? provider = null, TimeSpan? duration = null) =>
+            TrustedLaunch? binding = null, Dictionary<string, string>? provider = null, TimeSpan? duration = null, bool management = false) =>
             new(path ?? executable, binding ?? launch, s.Id, s.Token, broker ?? endpoint,
                 JsonSerializer.Serialize(new { mode, marker = Path.Combine(root, s.Id + ".started") }), provider ?? Provider(),
-                TimeSpan.FromSeconds(3), duration ?? TimeSpan.FromSeconds(6));
+                TimeSpan.FromSeconds(3), duration ?? TimeSpan.FromSeconds(6), enableManagementTools: management);
         bool Closed(string id) => queue.ListSessions().Single(s => s.Id == id).Status == "closed";
         bool Revoked(string id) => queue.ListSessions().Single(s => s.Id == id).Status == "revoked";
         async Task Denied(Func<Task> action, string code, string label)
@@ -69,6 +69,9 @@ internal static class NativeCopilotCases
         try
         {
             var valid = Register();
+            await Denied(() => { _ = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(valid, management: true)); return Task.CompletedTask; },
+                "native_management_unavailable", "management opt-in without an owner-issued scope fails before session ownership");
+            check(!Revoked(valid.Id), "missing manager authority does not revoke an unadopted worker");
             await Denied(() => { _ = new NativeCopilotOptions(executable, launch, "not-a-uuid", valid.Token, endpoint, "synthetic", Provider()); return Task.CompletedTask; },
                 "invalid_native_options", "native mode requires canonical UUID instead of a resumable session name");
             await Denied(() => { _ = new NativeCopilotOptions(executable, launch, valid.Id.ToUpperInvariant(), valid.Token, endpoint, "synthetic", Provider()); return Task.CompletedTask; },
@@ -128,6 +131,51 @@ internal static class NativeCopilotCases
                 check(!Directory.Exists(state), "native isolated state is removed after the child exits");
                 await Denied(() => runner.RunAsync(TextWriter.Null, TextWriter.Null), "binding_closed", "a native principal cannot silently launch another session generation");
             }
+            // Owner-issued synthetic delegation; the launcher may expose it but never creates it.
+            var sender = Register(); var recipient = Register();
+            queue.PutWorkerProfile(new("native-worker", NativeCopilotLauncher.Harness, launch.Project, workspace), queue.PolicyStatus().Revision);
+            queue.SetProfileCeiling("native-worker", "native-worker", true, queue.PolicyStatus().Revision);
+            queue.BindWorkerSession(sender.Id, "native-worker", queue.PolicyStatus().Revision);
+            queue.BindWorkerSession(recipient.Id, "native-worker", queue.PolicyStatus().Revision);
+            ManagerScopeView Delegate((string Id, string Token) manager) => queue.CreateManagerScope(new("scope-" + manager.Id,
+                manager.Id, "principal-" + manager.Id, "native-worker", ["native-worker"], DateTimeOffset.UtcNow.AddMinutes(3).ToUnixTimeSeconds()), queue.PolicyStatus().Revision);
+            var defaultManager = Register(); Delegate(defaultManager);
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(defaultManager)))
+            {
+                var output = new StringWriter(); await runner.RunAsync(output, TextWriter.Null);
+                check(output.ToString().Contains("FIVE_TOOLS_ONLY", StringComparison.Ordinal), "owner-issued delegation does not silently expose manager tools without launcher opt-in");
+            }
+            var manager = Register(); var scope = Delegate(manager);
+            var request = queue.RequestConnections(new("native-reviewed-request", sender.Id, [recipient.Id],
+                DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeSeconds(), queue.PolicyStatus().Revision));
+            using (var broker = new BrokerToolClient(endpoint, manager.Token))
+            {
+                await NativeManagementCases.RunAsync(broker, queue.ManagementScopes(manager.Id), manager.Id, check);
+                await Denied(() => broker.CallAsync("switchboard_management_scopes", JsonSerializer.SerializeToElement(new { })),
+                    "tool_denied", "generic bridge client keeps its five-tool boundary despite native manager opt-in support");
+            }
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(manager, mode: "manager", management: true)))
+            {
+                var output = new StringWriter(); var errors = new StringWriter();
+                var result = await runner.RunAsync(output, errors);
+                check(result.ExitCode == 0 && result.ClosureConfirmed && output.ToString().Contains("MANAGER_APPROVED", StringComparison.Ordinal),
+                    "explicit native manager exposes nine tools and approves one frozen request through actual MCP");
+                check(queue.ListConnectionRequests().Single(item => item.Id == request.Id).State == "approved" && queue.ListRoutes().Count == 1,
+                    "normal manager exit preserves its previously approved exact route");
+            }
+            queue.RevokeManagerScope(scope.Scope.Id);
+            check(queue.ListRoutes().Count == 0, "later owner revocation of closed manager delegation cancels its derived route");
+            var revokedManager = Register(); var revokedScope = Delegate(revokedManager);
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(revokedManager, management: true)))
+            {
+                queue.RevokeManagerScope(revokedScope.Scope.Id);
+                await Denied(() => runner.RunAsync(TextWriter.Null, TextWriter.Null), "native_management_unavailable",
+                    "delegation revoked between adoption and preflight blocks management launch");
+                check(Revoked(revokedManager.Id) && !File.Exists(Path.Combine(root, revokedManager.Id + ".started")),
+                    "failed manager preflight revokes the adopted exact session before the child starts");
+            }
+            queue.Revoke(sender.Id); queue.Revoke(recipient.Id);
+
             var echo = Register();
             var echoProvider = Provider(); echoProvider["COPILOT_PROVIDER_API_KEY"] = "synthetic-provider-\"secret\\never-real";
             await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(echo, mode: "echo", provider: echoProvider)))
@@ -275,7 +323,7 @@ internal static class NativeCopilotCases
     }
     private const string FakeCli = """
 #!/usr/bin/python3
-import json, os, signal, sys, time
+import json, os, signal, sys, time, urllib.request
 args=sys.argv[1:]
 prompt=json.loads(args[args.index('-p')+1]); mode=prompt['mode']
 assert '--resume' not in args and '--fleet' not in args and '--acp' not in args
@@ -286,14 +334,33 @@ path=next(x.split('=@',1)[1] for x in args if x.startswith('--additional-mcp-con
 with open(path) as f: config=json.load(f)
 server=config['mcpServers']['switchboard']; token=server['headers']['Authorization'][7:]
 assert token not in '\0'.join(sys.argv) and token not in '\0'.join(os.environ.values())
-assert sorted(server['tools'])==sorted(['switchboard_send','switchboard_read_inbox','switchboard_ack','switchboard_message_status','switchboard_session_info'])
+expected=['switchboard_send','switchboard_read_inbox','switchboard_ack','switchboard_message_status','switchboard_session_info']
+if mode=='manager': expected+=['switchboard_management_scopes','switchboard_approval_requests','switchboard_decide_connection','switchboard_revoke_connection']
+assert sorted(server['tools'])==sorted(expected)
 allowed=next(x.split('=',1)[1] for x in args if x.startswith('--available-tools='))
 assert sorted(allowed.split(','))==sorted('switchboard/'+x for x in server['tools'])
 for directory, dirs, files in os.walk(os.environ['HOME']):
     for name in files: assert token.encode() not in open(os.path.join(directory,name),'rb').read()
 with open(prompt['marker'],'w') as marker: marker.write(str(os.getpid()))
 print('STATE:'+os.environ['HOME'],flush=True)
-print('FIVE_TOOLS_ONLY',flush=True)
+print('MANAGEMENT_OPT_IN' if mode=='manager' else 'FIVE_TOOLS_ONLY',flush=True)
+if mode=='manager':
+    def call(name,arguments):
+        params={'name':name,'arguments':arguments,'_meta':{'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientCapabilities':{},'io.modelcontextprotocol/clientInfo':{'name':'synthetic-native-manager','version':'1'}}}
+        data=json.dumps({'jsonrpc':'2.0','id':1,'method':'tools/call','params':params}).encode()
+        req=urllib.request.Request(server['url'],data=data,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/json, text/event-stream','MCP-Protocol-Version':'2026-07-28','Mcp-Method':'tools/call','Mcp-Name':name})
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req,timeout=5) as response:
+            raw=response.read().decode()
+            if response.headers.get_content_type()=='text/event-stream': raw=next(line[5:].strip() for line in raw.splitlines() if line.startswith('data:'))
+        result=json.loads(raw)['result']; assert not result.get('isError',False)
+        return json.loads(result['content'][0]['text'])
+    scopes=call('switchboard_management_scopes',{}); assert len(scopes)==1
+    scope=scopes[0]['scope']['id']
+    requests=call('switchboard_approval_requests',{'scope_id':scope}); assert len(requests)==1
+    request=requests[0]
+    decision=call('switchboard_decide_connection',{'scope_id':scope,'request_id':request['id'],'fingerprint':request['fingerprint'],'policy_revision':request['policyRevision'],'approve':True})
+    assert decision['state']=='approved'
+    print('MANAGER_APPROVED',flush=True)
 if mode=='sleep': time.sleep(60)
 if mode=='kill': os.kill(os.getpid(),signal.SIGKILL)
 if mode=='fail': sys.exit(23)
