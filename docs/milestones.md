@@ -1,5 +1,41 @@
 # Milestones
 
+## Current 1.0 work: 2026-10-01
+
+The current Release validation passes 436 broker specifications and 178 standalone assertions;
+the latest full official-SDK process journey passed 59 assertions plus expected protocol errors.
+These are local synthetic results, not hosted CI or a production SLA.
+
+Implemented since the early milestones below:
+
+- Reusable trusted worker profiles and versioned connection requests, with exact-session approval,
+  scoped owner-issued manager delegation, same-principal self-expansion denial and audit
+- Explicit native Copilot manager-tool opt-in, with authenticated remote/local scope comparison;
+  generic client catalogs stay messaging-only
+- Scoped approval-request MCP Events using the existing signed durable outbox, with transactional
+  migration and current authority/recovery checks; real hosted manager wake remains untested
+- Preview-first logical payload scrubbing, plus whole retired-conversation compaction that retains
+  identity/token tombstones and metadata needed by any active participant
+
+The native nine-tool manager path is tested with a fake executable and the actual broker. Earlier
+real Copilot 1.0.89 deterministic-provider evidence below covers its five-tool messaging lifecycle.
+No new live model inference, real grants, deployment or visibility change is implied.
+
+The current suite also exercises 70 synthetic workers across 15 trusted projects and three harness
+labels, plus a separately scoped manager. It makes 372 actual MCP tool calls, with eight concurrent
+worker requests: review/approve all intended one-way relationships, reject same-harness cross-project
+access, send/read/ACK without source mixing, restart with dedupe preserved, then revoke one project's
+scope without affecting another. This fixture completed in 2.6 seconds on the development machine.
+It is functional scale acceptance using synthetic identities, not 70 running model processes, a
+sustained-throughput benchmark or a production service-level guarantee. All inputs are committed in
+`tests/Switchboard.Specs/FleetAcceptanceCases.cs` and run with the normal broker suite.
+
+Remaining 1.0 gates are a usable trusted-runner request/approval launch flow, real-client manager
+and Events acceptance, network-isolated callback DNS/TLS/socket tests, failure/upgrade/recovery
+operations, and operating limits demonstrated at the intended team workload. Active long-lived
+sessions can still pin old conversations; session/audit archival is separate. A normal snapshot
+restore must not re-enable credentials or routes revoked since the backup.
+
 ## Durable messaging foundation
 
 Exact authenticated session routing, SQLite inbox/outbox, durable send/read/ack/status tools, explicit handover/revocation, bounded retries/rates/storage, and optional MCP Events are implemented. The published initial foundation passed 109 executable specifications plus six abrupt-process recovery checks, including a real 60-second lease expiry.
@@ -8,7 +44,7 @@ Independent review found and closed two recovery defects: exhausted handovers co
 
 ## Operator and standalone client slice
 
-The current local Release build passes **249 core specifications and 149 standalone assertions**, with zero warnings/errors. The operator CLI supports database initialization, exact-session registration, route management, normal closure, security revocation, successor handover, queue diagnostics and explicit dead-letter recovery. No hand-edited policy JSON is required. Registry bootstrap is atomic and one-time; a restart preserves current grants and denials.
+The earlier operator/lifecycle Release milestone passed **249 core specifications and 149 standalone assertions**, with zero warnings/errors. The operator CLI supports database initialization, exact-session registration, route management, normal closure, security revocation, successor handover, queue diagnostics and explicit dead-letter recovery. No hand-edited policy JSON is required. Registry bootstrap is atomic and one-time; a restart preserves current grants and denials.
 
 Recovery preserves message IDs, dedupe, expiry and cumulative attempts. Operators can inspect retained messages by exact ID or page beyond the latest 100 entries. A read-only MCP tool exposes the caller's trusted binding and permitted recipients. The official C# MCP SDK 2.2.0 client passes a real authenticated discovery/session-info round-trip.
 
@@ -20,7 +56,7 @@ The [full process journey](end-to-end.md) now passes 55 assertions plus 18 expec
 
 The [actual GitHub Copilot CLI 1.0.89 proof](copilot.md) passes 14 checks with a deterministic loopback provider: two same-process ACP sessions have separate broker identities/routes and perform send/read/ack/status/dedupe/reply/revocation. Twenty fake-provider requests, zero external model requests or provider credentials. This is an ACP integration proof, not a native terminal or resume/fork lifecycle guarantee.
 
-Hosted CI has not run: existing GitHub access lacks workflow scope; a nonexecuting template is included at `docs/ci-template.yml`. The pinned dependency graph has no additional packages in this slice. Repository remains private and MIT licensed. External integration, deployment and real persistent credentials are not configured.
+Hosted CI has not run; a nonexecuting template is included at `docs/ci-template.yml`. The pinned dependency graph has no additional packages in this slice. Repository remains private and MIT licensed. External integration, deployment and real persistent credentials are not configured.
 
 ## Absolute producer deadlines
 
@@ -32,7 +68,7 @@ An optional Unix-seconds `expires_at` clamps message lifetime independently of d
 2. Broader interactive/fork/resume/reconnect support only when trustworthy lifecycle attribution is established; narrow fresh native prompt mode is now implemented
 3. Network-isolated DNS/TLS/socket and redirect tests beyond the verified in-memory callback paths
 4. Backup/restore, disk-full and mid-transaction faults beyond the verified send/lease/ack process-loss cases
-5. Audit/retention controls with preserved dedupe tombstones before sustained production use
+5. Session/audit archival and maintenance sizing beyond the implemented payload/retired-conversation controls
 
 ## Real-host acceptance gates
 
