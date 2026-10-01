@@ -77,6 +77,7 @@ public sealed partial class QueueStore
         if (!sessionColumns.Contains("closed_at")) Run(db, migration, "ALTER TABLE sessions ADD COLUMN closed_at INTEGER");
         InitializeApprovals(db, migration);
         InitializeEvents(db, migration);
+        InitializeRecovery(db, migration);
         migration.Commit();
     }
     private SqliteConnection Open()

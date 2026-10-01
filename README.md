@@ -62,7 +62,8 @@ dedupe, acknowledgement and admission metadata. A separate preview-first operati
 expired conversations after all participants irreversibly close/revoke, reclaiming message capacity
 while retaining identity tombstones. Storage counts make remaining capacity explicit.
 The [backup commands](docs/backup-snapshots.md) create checked, private, backup-only snapshots and
-inspect their digests; they do not restore historical credentials or start a broker from a backup.
+inspect their digests. Explicit recovery to a fresh path disables every restored identity, route and
+callback before fresh operator registration; it never automatically replays historical work.
 
 ## Start a local broker
 

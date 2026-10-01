@@ -2,7 +2,7 @@
 
 ## Current 1.0 work: 2026-10-01
 
-The current Release validation passes 473 broker specifications and 178 standalone assertions;
+The current Release validation passes 527 broker specifications and 178 standalone assertions;
 the latest full official-SDK process journey passed 59 assertions plus expected protocol errors.
 These are local synthetic results, not hosted CI or a production SLA.
 
@@ -17,7 +17,10 @@ Implemented since the early milestones below:
 - Preview-first logical payload scrubbing, plus whole retired-conversation compaction that retains
   identity/token tombstones and metadata needed by any active participant
 - Checked backup-only SQLite/WAL snapshots and read-only digest/integrity diagnostics; the current
-  broker refuses snapshot startup, and quarantined restore remains a separate unimplemented gate
+  broker refuses snapshot startup. Explicit digest-pinned recovery to a fresh path disables all
+  historical authority, leases and callbacks, with an empty-registry bootstrap fence and durable
+  recovery receipt. Fifty-four synthetic checks cover old-format compatibility, current revocation,
+  exact source preservation, competing publishers and mutation-failure rollback
 
 The native nine-tool manager path is tested with a fake executable and the actual broker. Earlier
 real Copilot 1.0.89 deterministic-provider evidence below covers its five-tool messaging lifecycle.
@@ -69,7 +72,8 @@ An optional Unix-seconds `expires_at` clamps message lifetime independently of d
 1. Review a separately authorized future provider compatibility probe if needed: the two prior OpenRouter attempts remain unverified/HTTP404 and their admissions are retained without automatic replay
 2. Broader interactive/fork/resume/reconnect support only when trustworthy lifecycle attribution is established; narrow fresh native prompt mode is now implemented
 3. Network-isolated DNS/TLS/socket and redirect tests beyond the verified in-memory callback paths
-4. Backup/restore, disk-full and mid-transaction faults beyond the verified send/lease/ack process-loss cases
+4. Backup/recovery power-loss publication durability, disk-full and process-kill fault injection beyond
+   the verified atomic quarantine, failure cleanup and send/lease/ack process-loss cases
 5. Session/audit archival and maintenance sizing beyond the implemented payload/retired-conversation controls
 
 ## Real-host acceptance gates

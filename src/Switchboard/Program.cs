@@ -27,7 +27,7 @@ namespace Switchboard
             var database = config["Switchboard:Database"] ?? "switchboard.db";
             var store = new QueueStore(database);
             var policyFile = config["Switchboard:Policy"];
-            if (!string.IsNullOrWhiteSpace(policyFile) && !store.HasSessions())
+            if (!string.IsNullOrWhiteSpace(policyFile) && !store.RegistryConfigured())
             {
                 var policy = JsonSerializer.Deserialize<OperatorPolicy>(File.ReadAllText(policyFile), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
                     ?? throw new InvalidOperationException("Invalid operator policy");
@@ -95,7 +95,7 @@ namespace Switchboard
             // Public correlation nonce, not a credential or durable database identity. Native cleanup
             // must not mistake a replacement process's denial for the authenticated instance it used.
             var instanceId = Guid.NewGuid().ToString("N");
-            app.MapGet("/health", () => new { status = "ok", configured = store.HasSessions(), eventsEnabled });
+            app.MapGet("/health", () => new { status = "ok", configured = store.RegistryConfigured(), eventsEnabled });
             app.Use(async (context, next) =>
             {
                 if (!context.Request.Path.StartsWithSegments("/mcp")) { await next(); return; }

@@ -20,7 +20,7 @@ public sealed partial class QueueStore
     public bool Bootstrap(OperatorPolicy policy)
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
-        if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions") > 0) return false;
+        if (RegistryConfigured(db, tx)) return false;
         if (policy.Sessions is null || policy.Sessions.Length == 0 || policy.Routes is null)
             throw new SwitchboardException("invalid_policy", "Bootstrap requires sessions and an explicit routes array");
         foreach (var binding in policy.Sessions) RegisterSessionCore(db, tx, binding);

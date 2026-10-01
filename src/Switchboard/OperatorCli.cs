@@ -29,11 +29,13 @@ public static class OperatorCli
           switchboard admin DATABASE retired-conversations [--retain-days 7] [--limit 100] [--apply]
           switchboard admin DATABASE backup NEW_BACKUP_FILE
           switchboard admin SNAPSHOT backup-info [--sha256 EXPECTED_DIGEST]
+          switchboard admin SNAPSHOT restore-quarantined NEW_DATABASE --sha256 EXPECTED_DIGEST
+          switchboard admin DATABASE recovery-info
 
         Credentials must already be approved and session-specific. Registration reads a named environment
         variable or a precomputed hash; it never generates or prints a credential. Expiry defaults to one hour.
         Workspace/project assertions must come from the trusted runner/operator, never the model.
-        Bootstrap is atomic and applies only to an empty registry. The database owns subsequent routing state.
+        Bootstrap is atomic and applies only to an empty registry that has never been recovered. The database owns subsequent routing state.
         Requeue preserves message ID, expiry and cumulative attempts; consumers must remain idempotent.
         Payload maintenance previews by default. --apply logically scrubs terminal payloads after the
         original expiry plus the retention horizon; metadata/dedupe and retained-record caps stay intact.
@@ -41,6 +43,8 @@ public static class OperatorCli
         Retired-conversations previews whole expired conversations whose every participant is closed/revoked.
         Apply removes their messages/events; immutable session/token tombstones remain. It never retires sessions for you.
         Backup writes a private, checked SQLite snapshot with a startup-blocking marker, never an automatic restore.
+        Restore-quarantined requires a saved digest and new output. It disables every old credential, route,
+        delegation and callback; retained work is inspection-only. Fresh operator registration is required.
         Only explicitly delegated manager sessions have scoped approval tools. Raw operator commands
         remain local-only. Keep this database outside agent-writeable filesystems.
         """ + ApprovalCli.Help;
@@ -55,6 +59,13 @@ public static class OperatorCli
         {
             if (args.Length < 2) throw new SwitchboardException("invalid_argument", "Specify DATABASE and command; see --help");
             var database = args[0]; var command = args[1];
+            if (command == "restore-quarantined")
+            {
+                if (args.Length < 3) throw new SwitchboardException("invalid_argument", "Specify a new recovery destination and saved --sha256 digest");
+                var recovery = Options(args[3..], ["sha256"]);
+                output.WriteLine(JsonSerializer.Serialize(QueueStore.RestoreQuarantined(database, args[2], Required(recovery, "sha256"), clock), Json));
+                return 0;
+            }
             if (command == "backup-info")
             {
                 var inspection = Options(args[2..], ["sha256"]);
@@ -76,8 +87,10 @@ public static class OperatorCli
             {
                 case "init" when args.Length == 2:
                     result = new { initialized = true, database = Path.GetFullPath(database), status = store.Overview() }; break;
+                case "recovery-info" when args.Length == 2:
+                    result = new { recovery = store.RecoveryInfo() }; break;
                 case "bootstrap" when args.Length == 3:
-                    if (store.HasSessions()) throw new SwitchboardException("already_initialized", "Registry already has sessions; use explicit register/route/revoke commands");
+                    if (store.RegistryConfigured()) throw new SwitchboardException("already_initialized", "Registry already has sessions or a recovery fence; use explicit register/route/revoke commands");
                     var policy = JsonSerializer.Deserialize<OperatorPolicy>(File.ReadAllText(args[2]), Json) ?? throw new SwitchboardException("invalid_policy", "Empty policy");
                     result = new { applied = store.Bootstrap(policy), status = store.Overview() }; break;
                 case "register":
