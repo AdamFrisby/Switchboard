@@ -30,8 +30,9 @@ public static class OperatorCli
         Workspace/project assertions must come from the trusted runner/operator, never the model.
         Bootstrap is atomic and applies only to an empty registry. The database owns subsequent routing state.
         Requeue preserves message ID, expiry and cumulative attempts; consumers must remain idempotent.
-        Models have no operator tools. Keep this database outside agent-writeable filesystems.
-        """;
+        Only explicitly delegated manager sessions have scoped approval tools. Raw operator commands
+        remain local-only. Keep this database outside agent-writeable filesystems.
+        """ + ApprovalCli.Help;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     public static int Run(string[] args, TextWriter? output = null, TextWriter? error = null,
         Func<string, string?>? readEnvironment = null, TimeProvider? clock = null)
@@ -53,7 +54,8 @@ public static class OperatorCli
             }
             var store = new QueueStore(database, clock);
             object result;
-            switch (command)
+            if (ApprovalCli.Handles(command)) result = ApprovalCli.Run(store, args[1..]);
+            else switch (command)
             {
                 case "init" when args.Length == 2:
                     result = new { initialized = true, database = Path.GetFullPath(database), status = store.Overview() }; break;
@@ -123,7 +125,7 @@ public static class OperatorCli
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SqliteException)
         { error.WriteLine(JsonSerializer.Serialize(new { code = "storage_error", message = "Cannot access the selected database or policy; check path, permissions and available disk space" }, Json)); return 1; }
     }
-    private static Dictionary<string, string> Options(string[] args, string[] allowed, string[]? flags = null)
+    internal static Dictionary<string, string> Options(string[] args, string[] allowed, string[]? flags = null)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 0; i < args.Length; i++)
@@ -137,6 +139,6 @@ public static class OperatorCli
         }
         return result;
     }
-    private static string Required(Dictionary<string, string> options, string key) => options.GetValueOrDefault(key)
+    internal static string Required(Dictionary<string, string> options, string key) => options.GetValueOrDefault(key)
         ?? throw new SwitchboardException("invalid_argument", $"Missing --{key}");
 }

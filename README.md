@@ -8,6 +8,7 @@ A small C# / SQLite message broker for agent **sessions**, with MCP tools, optio
 
 - Exact session identity bound by a trusted operator/runner to a harness, project and workspace
 - Different sessions in the same harness can have different routing permissions
+- Reusable trusted worker profiles, reviewed connection requests and finite owner-delegated manager approvals
 - SQLite WAL inbox and atomic event outbox, stable IDs, idempotency fingerprints and processing leases
 - Explicit processing acknowledgement, expiry, backpressure, bounded retries and conversation budgets
 - Normal closure preserves accepted outgoing work; security revocation cancels it; explicit successor handover inherits no grants
@@ -52,6 +53,10 @@ The test program provisions only synthetic sessions in generated databases under
 ## Try the operator workflow
 
 After the Release build, run `python3 scripts/operator_walkthrough.py`. The [step-by-step operator acceptance guide](docs/operator-acceptance.md) covers initialization, two exact synthetic sessions, denied/allowed routes, offline delivery, restart, inspection, successor recovery, revocation and cleanup. It uses the committed local MCP terminal client, with no model/provider or pre-existing credentials.
+
+For reusable profiles and scoped manager approval, follow the [connection approval walkthrough](docs/connection-approvals.md).
+Trusted runners still provision exact session identity; an owner or explicitly delegated manager can
+approve only the reviewed finite relationships. The new policy commands never generate credentials.
 
 ## Start a local broker
 

@@ -66,10 +66,13 @@ static async Task Journey(string dotnet, CancellationToken cancellation)
     await fixture.StartBroker();
     var a = await fixture.Connect(aIdentity); var b = await fixture.Connect(bIdentity);
     var c = await fixture.Connect(cIdentity); var successor = await fixture.Connect(successorIdentity);
-    var expectedTools = new[] { "switchboard_ack", "switchboard_message_status", "switchboard_read_inbox", "switchboard_send", "switchboard_session_info" };
+    var expectedTools = new[] { "switchboard_ack", "switchboard_approval_requests", "switchboard_decide_connection", "switchboard_management_scopes",
+        "switchboard_message_status", "switchboard_read_inbox", "switchboard_revoke_connection", "switchboard_send", "switchboard_session_info" };
     foreach (var (client, identity) in new[] { (a, aIdentity), (b, bIdentity), (c, cIdentity), (successor, successorIdentity) })
     {
-        Check(client.Tools.SequenceEqual(expectedTools), "Official SDK discovery must expose exactly five tools and no operator tool");
+        Check(client.Tools.SequenceEqual(expectedTools), "Official SDK discovery exposes messaging and scoped manager tools without raw operator grants");
+        var management = await client.Tool("management_scopes");
+        Check(management.GetArrayLength() == 0, "An ordinary session has no manager authority merely because it discovers scoped tools");
         var info = await client.Tool("session_info"); var session = info.GetProperty("session");
         Check(Text(session, "id") == identity.Id && Text(session, "harness") == SessionIdentity.Harness
             && Text(session, "project") == identity.Project && Text(session, "workspace") == identity.Workspace

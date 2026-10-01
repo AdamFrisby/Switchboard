@@ -44,7 +44,7 @@ public sealed partial class QueueStore
               original_recipient TEXT NOT NULL, dedupe_key TEXT NOT NULL, fingerprint TEXT NOT NULL, body TEXT NOT NULL,
               conversation_id TEXT NOT NULL, parent_id TEXT, hop INTEGER NOT NULL, created_at INTEGER NOT NULL,
               expires_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, delivery_attempts INTEGER NOT NULL DEFAULT 0,
-              lease_receipt TEXT, lease_until INTEGER, UNIQUE(sender,dedupe_key));
+              lease_receipt TEXT, lease_until INTEGER, authority_request_id TEXT, UNIQUE(sender,dedupe_key));
             CREATE INDEX IF NOT EXISTS inbox ON messages(recipient,state,created_at);
             CREATE INDEX IF NOT EXISTS conversations ON messages(conversation_id);
             CREATE TABLE IF NOT EXISTS audit(
@@ -60,12 +60,18 @@ public sealed partial class QueueStore
         {
             Run(db, migration, "ALTER TABLE messages ADD COLUMN delivery_attempts INTEGER NOT NULL DEFAULT 0; UPDATE messages SET delivery_attempts=attempts");
         }
+        var hasAuthority = false;
+        using (var cmd = Command(db, migration, "PRAGMA table_info(messages)"))
+        using (var reader = cmd.ExecuteReader()) while (reader.Read()) hasAuthority |= reader.GetString(1) == "authority_request_id";
+        if (!hasAuthority) Run(db, migration, "ALTER TABLE messages ADD COLUMN authority_request_id TEXT");
+        Run(db, migration, "CREATE INDEX IF NOT EXISTS message_authority ON messages(authority_request_id) WHERE authority_request_id IS NOT NULL");
         var sessionColumns = new HashSet<string>(StringComparer.Ordinal);
         using (var cmd = Command(db, migration, "PRAGMA table_info(sessions)"))
         using (var reader = cmd.ExecuteReader()) while (reader.Read()) sessionColumns.Add(reader.GetString(1));
         if (!sessionColumns.Contains("closed")) Run(db, migration, "ALTER TABLE sessions ADD COLUMN closed INTEGER NOT NULL DEFAULT 0");
         if (!sessionColumns.Contains("successor_id")) Run(db, migration, "ALTER TABLE sessions ADD COLUMN successor_id TEXT REFERENCES sessions(id)");
         if (!sessionColumns.Contains("closed_at")) Run(db, migration, "ALTER TABLE sessions ADD COLUMN closed_at INTEGER");
+        InitializeApprovals(db, migration);
         migration.Commit();
     }
     private SqliteConnection Open()
@@ -108,6 +114,7 @@ public sealed partial class QueueStore
     }
     private void Route(SqliteConnection db, SqliteTransaction tx, string sender, string recipient, bool accepted = false)
     {
+        ExpireManagedRoutes(db, tx);
         if (accepted) AcceptedSender(db, tx, sender); else Active(db, tx, sender);
         Active(db, tx, recipient);
         if (Scalar<long>(db, tx, "SELECT count(*) FROM routes WHERE sender=$s AND recipient=$r", ("$s", sender), ("$r", recipient)) != 1)
@@ -163,6 +170,9 @@ public sealed partial class QueueStore
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
         if (allow) { AcceptedSender(db, tx, sender); Active(db, tx, recipient); }
+        // An explicit owner decision replaces managed ownership; later manager revocation cannot
+        // remove an independently owner-approved route. Existing message deadlines stay frozen.
+        Run(db, tx, "DELETE FROM managed_routes WHERE sender=$s AND recipient=$r", ("$s", sender), ("$r", recipient));
         Run(db, tx, allow ? "INSERT OR IGNORE INTO routes VALUES($s,$r)" : "DELETE FROM routes WHERE sender=$s AND recipient=$r", ("$s", sender), ("$r", recipient));
         Audit(db, tx, allow ? "route.allowed" : "route.denied", sender, recipient); tx.Commit();
     }
@@ -173,6 +183,9 @@ public sealed partial class QueueStore
     }
     private void RevokeCore(SqliteConnection db, SqliteTransaction tx, string session)
     {
+        CancelApprovalMessages(db, tx, "scope_id IN (SELECT id FROM manager_scopes WHERE session_id=$manager)", ("$manager", session));
+        RemoveManagedRoutes(db, tx, "scope_id IN (SELECT id FROM manager_scopes WHERE session_id=$manager)", ("$manager", session));
+        Run(db, tx, "UPDATE manager_scopes SET revoked=1 WHERE session_id=$id; DELETE FROM managed_routes WHERE sender=$id OR recipient=$id", ("$id", session));
         Run(db, tx, "UPDATE sessions SET revoked=1 WHERE id=$id; DELETE FROM routes WHERE sender=$id OR recipient=$id; UPDATE messages SET state='revoked',lease_receipt=NULL WHERE (sender=$id OR recipient=$id) AND state IN ('pending','leased'); UPDATE subscriptions SET active=0 WHERE owner=$id;", ("$id", session));
     }
     public void CloseSession(string session)
@@ -224,6 +237,7 @@ public sealed partial class QueueStore
     private void Expire(SqliteConnection db, SqliteTransaction tx)
     {
         Run(db, tx, "UPDATE messages SET state='expired',lease_receipt=NULL WHERE expires_at<=$now AND state IN ('pending','leased'); UPDATE messages SET state='dead',lease_receipt=NULL WHERE attempts>=$max AND (state='pending' OR (state='leased' AND lease_until<=$now));", ("$now", Now), ("$max", _limits.MaxProcessingAttempts));
+        ExpireManagedRoutes(db, tx);
     }
     public SendReceipt Send(string sender, SendRequest request)
     {
@@ -243,7 +257,8 @@ public sealed partial class QueueStore
             }
         }
         var acceptedAt = Now;
-        var expiresAt = Math.Min(acceptedAt + request.TtlSeconds, request.ExpiresAt ?? long.MaxValue);
+        var authorityRequest = Scalar<string>(db, tx, "SELECT request_id FROM managed_routes WHERE sender=$s AND recipient=$r", ("$s", sender), ("$r", request.Recipient));
+        var expiresAt = Math.Min(Math.Min(acceptedAt + request.TtlSeconds, request.ExpiresAt ?? long.MaxValue), ManagedRouteDeadline(db, tx, sender, request.Recipient));
         if (expiresAt <= acceptedAt)
             throw new SwitchboardException("deadline_exceeded", "The absolute message deadline passed before durable acceptance");
         Expire(db, tx);
@@ -263,12 +278,12 @@ public sealed partial class QueueStore
             Scalar<long>(db, tx, "SELECT count(*) FROM messages WHERE state IN ('pending','leased')") >= _limits.GlobalCapacity)
             throw new SwitchboardException("backpressure", "Queue capacity reached; retry later with the same dedupe key");
         Run(db, tx, """
-            INSERT INTO messages(id,sender,recipient,original_recipient,dedupe_key,fingerprint,body,conversation_id,parent_id,hop,created_at,expires_at)
-            VALUES($id,$s,$r,$r,$d,$f,$b,$c,$p,$hop,$now,$e)
+            INSERT INTO messages(id,sender,recipient,original_recipient,dedupe_key,fingerprint,body,conversation_id,parent_id,hop,created_at,expires_at,authority_request_id)
+            VALUES($id,$s,$r,$r,$d,$f,$b,$c,$p,$hop,$now,$e,$authority)
             """, ("$id", id), ("$s", sender), ("$r", request.Recipient), ("$d", request.DedupeKey), ("$f", fingerprint), ("$b", request.Body),
-            ("$c", conversation), ("$p", request.ParentMessageId), ("$hop", hop), ("$now", acceptedAt), ("$e", expiresAt));
+            ("$c", conversation), ("$p", request.ParentMessageId), ("$hop", hop), ("$now", acceptedAt), ("$e", expiresAt), ("$authority", authorityRequest));
         EnqueueEvents(db, tx, id, request.Recipient, Now);
-        Audit(db, tx, "message.accepted", id, $"{sender}->{request.Recipient}"); tx.Commit();
+        Audit(db, tx, "message.accepted", id, $"{sender}->{request.Recipient}; approval={authorityRequest ?? "owner-direct"}"); tx.Commit();
         return new(id, conversation, false);
     }
     public IReadOnlyList<InboxMessage> ReadInbox(string recipient, int limit = 10)

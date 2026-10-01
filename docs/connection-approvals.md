@@ -1,0 +1,116 @@
+# Connection requests and delegated managers
+
+This foundation adds reusable worker profiles and a reviewable connection workflow to the existing
+exact-session broker. It does not register live agents, issue credentials, deploy a service or claim
+that every standalone client supports manager tools. The existing standalone bridge deliberately
+continues to expose only its messaging allowlist. A directly configured authenticated MCP client can
+use the separately authorized manager tools.
+
+## Trust and identity
+
+1. The owner defines a worker profile: an exact harness, project and trusted workspace reference.
+   The reference must come from the operator or runner, not message text or a model-supplied path.
+   A descriptive project name is not proof of an actual process working directory.
+2. The trusted runner registers each distinct session using an already approved, session-specific
+   credential and no routes. It binds that session to the exact current profile revision.
+   Profile membership does not create message or management permissions.
+3. The trusted runner submits an immutable connection request for the exact sender and recipients,
+   original absolute deadline and current policy revision. The review shows their stored bindings,
+   the request fingerprint and the requested direction. Reverse routes require another request.
+4. The owner can decide it locally, or explicitly delegate a finite management scope to a particular
+   authenticated manager session and trusted principal. The manager may approve, deny or revoke only
+   inside the configured sender/recipient profile ceilings and enabled actions. No transitive
+   delegation, profile editing, credential issuance or self-expansion is available through MCP,
+   including approval of access to another owner-pinned manager session of the same principal.
+
+A manager's natural-language judgment can be influenced by untrusted request context. It never
+overrides the enforced ceiling. Decisions bind the exact request ID, fingerprint and policy revision.
+Profile edits fence the old session/profile association and the old manager's frozen profile scope;
+new scope requires an explicit owner action. Changing an unrelated policy revision invalidates pending
+decisions conservatively, so create a new request after reviewing the current policy.
+
+## Small operator walkthrough
+
+Use the existing `switchboard admin DATABASE ...` entry point. `--help` lists all commands. Start with
+`init`, then `policy` to obtain the current revision. All configuration below is local operator work;
+the database must be outside worker-writeable directories.
+
+```text
+profile --id builders --harness copilot --project example --workspace /trusted/example --revision 1
+profile --id reviewers --harness codex --project example --workspace /trusted/example-review --revision 2
+profile-route builders reviewers allow --revision 3
+```
+
+Register the exact worker and manager sessions through the existing `register` command, supplying
+their existing approved credential environment variables or hashes. No command creates a credential.
+Then bind the worker sessions to the profiles:
+
+```text
+profile-bind build-session builders --revision 4
+profile-bind review-session reviewers --revision 4
+```
+
+To delegate review to a manager, use `manager-grant` with its exact existing session, a trusted
+principal, the sender profile, allowed recipient profiles, enabled actions and an absolute expiry with
+an explicit timezone offset. The maximum scope lifetime is one day and cannot outlive that manager
+session's credential deadline. For example, the arguments are:
+
+```text
+manager-grant --id example-manager --session manager-session --principal owner-pinned-manager
+  --sender-profile builders --recipient-profiles reviewers --actions approve,deny,revoke
+  --max-route-seconds 1800 --expires-at <approved-absolute-deadline> --revision 4
+```
+
+Inspect `policy` again. The trusted runner can now submit:
+
+```text
+connections-request --id request-001 --sender build-session --recipients review-session
+  --expires-at <original-absolute-route-deadline> --revision 5
+approvals --state pending
+```
+
+The manager's authenticated MCP flow is `switchboard_management_scopes`,
+`switchboard_approval_requests`, then `switchboard_decide_connection` with the displayed scope ID,
+request ID, fingerprint, policy revision and approve/deny decision. An ordinary worker cannot obtain
+authority by naming a manager scope. The same review can be completed locally with
+`approval-approve REQUEST --fingerprint HASH --revision REVISION` or `approval-deny`.
+
+After approval, `routes` and the worker's `switchboard_session_info` show the exact connection. Use
+the ordinary send/read/ack flow. `policy-audit` records the trusted actor, scope, request fingerprint and
+policy revision; it omits credentials and message bodies. `approval-revoke REQUEST` removes that
+approval's managed routes. `manager-revoke SCOPE` removes all remaining routes from that delegation.
+
+## Lifecycle and limits
+
+- Each managed route has the request's original absolute expiry. A message accepted through it is
+  capped by that deadline even when its requested TTL is longer. Sender Close, retries, restart and
+  recipient handover cannot extend the frozen message deadline.
+- Normal manager Close ends future management access while already approved routes retain their
+  original deadline. Explicit manager-session security revocation or delegation revocation cancels
+  its derived routes and unprocessed messages. A late Close cannot restore revoked authority.
+- Removing an owner profile ceiling revokes dependent manager scopes and managed routes. Adding the
+  ceiling again does not resurrect those scopes. Changes to a worker profile cancel affected managed
+  routes and require fresh session/profile binding under a new session identity.
+- An explicit owner `route ... allow|deny` replaces managed ownership for that pair. A later manager
+  revoke cannot remove an independently owner-approved route or independently owner-accepted messages.
+  Each managed message retains immutable admission approval provenance through handover or route
+  ownership changes; revocation still cancels that approval's unprocessed work. Existing messages
+  keep their original capped expiry; the owner action does not lengthen them.
+- Approval and revocation use SQLite write transactions. Exact decision replays do not regrant removed
+  routes. Manager identity, current scope and current worker validity are rechecked at decision time.
+- Policy decisions fail closed when the clock moves behind their last committed observation. Hosts
+  still require a trustworthy system clock, as do session and message expiry throughout the broker.
+- Capacity is explicit: 128 profiles, 256 retained manager scopes, 10,000 session/profile bindings,
+  4,096 retained requests, 4,096 managed routes, 32 recipients per request/scope, and 16 MiB of policy
+  JSON. Full storage rejects additional admissions. No second queue or scheduler is introduced.
+- `policy-prune` removes request detail and unused expired scopes after seven days beyond their
+  original expiry. A scope's principal association is retained while its pinned session remains active,
+  so pruning cannot enable self-approval through a sibling session. Decision audit remains retained.
+  Revocation also cancels dead-letter work; requeue cannot revive a revoked admission.
+  Full broker message/session/audit retention and
+  automated maintenance are separate operational work; this command does not pretend to provide it.
+
+The executable regression suite uses synthetic identities only. The next integration step is a
+trusted launcher's ergonomic request/resume flow and an explicitly selected manager-client setup,
+followed by operator acceptance at the intended scale. A thin UI can consume these same decisions
+later without redefining the authority model.

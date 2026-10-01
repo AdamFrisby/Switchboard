@@ -47,10 +47,11 @@ public sealed partial class QueueStore
     }
     public IReadOnlyList<RouteView> ListRoutes()
     {
-        using var db = Open(); using var command = Command(db, null, "SELECT sender,recipient FROM routes ORDER BY sender,recipient");
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: false); ExpireManagedRoutes(db, tx);
+        using var command = Command(db, tx, "SELECT sender,recipient FROM routes ORDER BY sender,recipient");
         using var reader = command.ExecuteReader(); var routes = new List<RouteView>();
         while (reader.Read()) routes.Add(new(reader.GetString(0), reader.GetString(1)));
-        return routes;
+        reader.Close(); tx.Commit(); return routes;
     }
     public IReadOnlyList<MessageView> InspectMessages(string? recipient = null, string? state = null, int limit = 20, bool includeBody = false, string? messageId = null, string? beforeMessageId = null)
     {
@@ -132,6 +133,7 @@ public sealed partial class QueueStore
     public SessionInfo DescribeSession(string session)
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); Active(db, tx, session);
+        ExpireManagedRoutes(db, tx);
         SessionView current;
         using (var command = Command(db, tx, "SELECT id,harness,project,workspace,expires_at FROM sessions WHERE id=$id", ("$id", session)))
         using (var reader = command.ExecuteReader())

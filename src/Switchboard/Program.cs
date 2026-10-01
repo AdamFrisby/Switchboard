@@ -43,7 +43,7 @@ namespace Switchboard
                     { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
             });
             var mcp = builder.Services.AddMcpServer(o => { o.ServerInfo = new() { Name = "Switchboard", Version = "0.1.0" }; })
-                .WithHttpTransport(o => o.Stateless = true).WithTools<McpTools>();
+                .WithHttpTransport(o => o.Stateless = true).WithTools<McpTools>().WithTools<ManagerTools>();
             var eventsEnabled = bool.TryParse(config["Switchboard:EventsEnabled"], out var enabled) && enabled;
             if (eventsEnabled)
             {

@@ -154,6 +154,7 @@ Denied(() => safeTransport.ValidateUrl("https://evil.example/a"), "callback_deni
 Denied(() => SafeWebhookTransport.DecodeSecret("whsec_YQ=="), "invalid_argument", "undersized webhook key rejected");
 
 OperatorCases.Run(Check, root);
+await ApprovalCases.RunAsync(Check, root);
 DeadlineCases.Run(Check, root);
 
 // In-memory HTTP handlers exercise the real request/challenge/signature code without external callbacks.
@@ -247,7 +248,7 @@ await using (var sdkTransport = new HttpClientTransport(new()
     using var sdkTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
     await using var sdk = await McpClient.CreateAsync(sdkTransport, cancellationToken: sdkTimeout.Token);
     var catalog = await sdk.ListToolsAsync(cancellationToken: sdkTimeout.Token);
-    Check(catalog.Count == 5 && catalog.Any(t => t.Name == "switchboard_session_info"), "official C# SDK client connects and discovers the broker catalog");
+    Check(catalog.Count == 9 && catalog.Any(t => t.Name == "switchboard_session_info") && catalog.Any(t => t.Name == "switchboard_decide_connection"), "official C# SDK discovers messaging and explicitly scoped manager tools");
     var sdkReply = await sdk.CallToolAsync("switchboard_session_info", new Dictionary<string, object?>(), cancellationToken: sdkTimeout.Token);
     using var identity = JsonDocument.Parse(sdkReply.Content.OfType<TextContentBlock>().Single().Text);
     Check(sdkReply.IsError != true && identity.RootElement.GetProperty("session").GetProperty("id").GetString() == "http-a", "official C# SDK round-trip preserves authenticated session binding");
@@ -273,7 +274,32 @@ using (var unauthorized = await client.PostAsJsonAsync("/mcp", new { jsonrpc = "
 var discovered = await Rpc(Token("http-a"), "server/discover", v2: true); Check(discovered.GetProperty("result").GetProperty("capabilities").TryGetProperty("events", out _), "MCP2 discovery advertises event support");
 var initialized = await Rpc(Token("http-a"), "initialize", new { protocolVersion = "2025-11-25", capabilities = new { }, clientInfo = new { name = "synthetic-spec", version = "1" } });
 Check(initialized.TryGetProperty("result", out _), "official MCP SDK legacy initialization");
-var toolList = await Rpc(Token("http-a"), "tools/list", new { }); Check(toolList.GetProperty("result").GetProperty("tools").GetArrayLength() == 5, "MCP exposes only five session/messaging tools, no operator tools");
+var toolList = await Rpc(Token("http-a"), "tools/list", new { }); Check(toolList.GetProperty("result").GetProperty("tools").GetArrayLength() == 9, "MCP exposes five messaging and four scoped management tools without raw operator tools");
+var forgedManager = await Rpc(Token("http-a"), "tools/call", new { name = "switchboard_approval_requests", arguments = new { scope_id = "invented-owner-scope" } });
+using (var refused = JsonDocument.Parse(forgedManager.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!))
+    Check(forgedManager.GetProperty("result").GetProperty("isError").GetBoolean() && refused.RootElement.GetProperty("code").GetString() == "management_denied", "actual MCP caller cannot invent management authority");
+var httpQueue = app.Services.GetRequiredService<QueueStore>();
+httpQueue.PutWorkerProfile(new("http-builders", "codex", "project-one", "/synthetic/workspace"), httpQueue.PolicyStatus().Revision);
+httpQueue.PutWorkerProfile(new("http-reviewers", "codex", "project-one", "/synthetic/workspace"), httpQueue.PolicyStatus().Revision);
+httpQueue.RegisterSession(Binding("http-managed-a")); httpQueue.RegisterSession(Binding("http-managed-b"));
+httpQueue.BindWorkerSession("http-managed-a", "http-builders", httpQueue.PolicyStatus().Revision);
+httpQueue.BindWorkerSession("http-managed-b", "http-reviewers", httpQueue.PolicyStatus().Revision);
+httpQueue.SetProfileCeiling("http-builders", "http-reviewers", true, httpQueue.PolicyStatus().Revision);
+httpQueue.CreateManagerScope(new("http-scope", "http-a", "synthetic-owner-pinned-manager", "http-builders", ["http-reviewers"], DateTimeOffset.UtcNow.AddMinutes(10).ToUnixTimeSeconds()), httpQueue.PolicyStatus().Revision);
+var httpApproval = httpQueue.RequestConnections(new("http-request", "http-managed-a", ["http-managed-b"], DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds(), httpQueue.PolicyStatus().Revision));
+var reviewable = await Rpc(Token("http-a"), "tools/call", new { name = "switchboard_approval_requests", arguments = new { scope_id = "http-scope" } }, v2: true);
+using (var review = JsonDocument.Parse(reviewable.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!))
+    Check(review.RootElement.GetArrayLength() == 1 && review.RootElement[0].GetProperty("fingerprint").GetString() == httpApproval.Fingerprint,
+        "actual MCP manager receives the exact trusted request fingerprint");
+var acceptedApproval = await Rpc(Token("http-a"), "tools/call", new { name = "switchboard_decide_connection", arguments = new
+    { scope_id = "http-scope", request_id = httpApproval.Id, fingerprint = httpApproval.Fingerprint, policy_revision = httpApproval.PolicyRevision, approve = true } }, v2: true);
+using (var decision = JsonDocument.Parse(acceptedApproval.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!))
+    Check(decision.RootElement.GetProperty("state").GetString() == "approved", "actual MCP manager approves inside its owner-issued scope");
+var managedSend = await Rpc(Token("http-managed-a"), "tools/call", new { name = "switchboard_send", arguments = new { recipient = "http-managed-b", dedupe_key = "approved-wire", body = "synthetic scoped work" } });
+Check(!managedSend.GetProperty("result").TryGetProperty("isError", out var managedError) || !managedError.GetBoolean(), "wire-approved exact worker route carries a durable message");
+await Rpc(Token("http-a"), "tools/call", new { name = "switchboard_revoke_connection", arguments = new { scope_id = "http-scope", request_id = httpApproval.Id } }, v2: true);
+Check(httpQueue.ReadInbox("http-managed-b").Count == 0 && httpQueue.ListRoutes().Any(x => x.Sender == "http-a" && x.Recipient == "http-b"),
+    "wire revocation cancels derived work while preserving independent owner routing");
 var pastDeadline = await Rpc(Token("http-a"), "tools/call", new { name = "switchboard_send", arguments = new { recipient = "http-b", dedupe_key = "past-deadline-http", body = "must never enqueue", expires_at = DateTimeOffset.UtcNow.AddSeconds(-1).ToUnixTimeSeconds() } });
 using (var rejectedDeadline = JsonDocument.Parse(pastDeadline.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!))
     Check(pastDeadline.GetProperty("result").GetProperty("isError").GetBoolean() && rejectedDeadline.RootElement.GetProperty("code").GetString() == "deadline_exceeded", "MCP optional absolute deadline rejects a late first acceptance");
@@ -304,7 +330,7 @@ Check(subscribed.TryGetProperty("result", out _) && fake.Verifications == 1, "MC
 var stopped = await Rpc(Token("http-b"), "events/unsubscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/x" } });
 Check(stopped.TryGetProperty("result", out _), "MCP Events unsubscribe succeeds without signing secret");
 var v2List = await Rpc(Token("http-a"), "tools/list", new { }, v2: true);
-Check(v2List.GetProperty("result").GetProperty("tools").GetArrayLength() == 5, "MCP2 per-request metadata tool catalog");
+Check(v2List.GetProperty("result").GetProperty("tools").GetArrayLength() == 9, "MCP2 per-request metadata includes the same scoped manager catalog");
 var v2Subscription = await Rpc(Token("http-b"), "events/subscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/v2", secret } }, v2: true);
 Check(v2Subscription.TryGetProperty("result", out _), "MCP2 event custom handler accepts per-request metadata");
 var headerMismatch = await Rpc(Token("http-b"), "events/subscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/v2", secret } }, v2: true, mismatch: true);
