@@ -5,7 +5,5 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: monthly
+  # Add github-actions when an actual workflow is installed; docs/ci-template.yml
+  # is documentation and is not an Actions dependency manifest.
