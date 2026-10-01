@@ -82,7 +82,7 @@ public static class OperatorCli
             }
             var store = new QueueStore(database, clock);
             object result;
-            if (ApprovalCli.Handles(command)) result = ApprovalCli.Run(store, args[1..]);
+            if (ApprovalCli.Handles(command)) result = ApprovalCli.Run(store, args[1..], readEnvironment);
             else switch (command)
             {
                 case "init" when args.Length == 2:
@@ -95,17 +95,7 @@ public static class OperatorCli
                     result = new { applied = store.Bootstrap(policy), status = store.Overview() }; break;
                 case "register":
                     var options = Options(args[2..], ["id", "harness", "project", "workspace", "token-env", "token-hash", "ttl-minutes", "expires-at"]);
-                    if (options.ContainsKey("token-env") == options.ContainsKey("token-hash"))
-                        throw new SwitchboardException("invalid_argument", "Choose exactly one of --token-env or --token-hash");
-                    string hash;
-                    if (options.TryGetValue("token-env", out var variable))
-                    {
-                        var credential = readEnvironment(variable);
-                        if (credential is null || credential.Length is < 24 or > 512 || credential.Any(c => c < 33 || c > 126))
-                            throw new SwitchboardException("credential_unavailable", "The selected environment variable must contain an existing approved credential of 24..512 printable non-space ASCII characters");
-                        hash = QueueStore.HashToken(credential);
-                    }
-                    else hash = Required(options, "token-hash");
+                    var hash = ExistingCredentialHash(options, readEnvironment);
                     long expiresAt;
                     if (options.TryGetValue("expires-at", out var expiry))
                     {
@@ -164,6 +154,16 @@ public static class OperatorCli
         { error.WriteLine(JsonSerializer.Serialize(new { code = "invalid_argument", message = "Invalid argument or policy JSON; see --help" }, Json)); return 1; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SqliteException)
         { error.WriteLine(JsonSerializer.Serialize(new { code = "storage_error", message = "Cannot access the selected database or policy; check path, permissions and available disk space" }, Json)); return 1; }
+    }
+    internal static string ExistingCredentialHash(Dictionary<string, string> options, Func<string, string?> readEnvironment)
+    {
+        if (options.ContainsKey("token-env") == options.ContainsKey("token-hash"))
+            throw new SwitchboardException("invalid_argument", "Choose exactly one of --token-env or --token-hash");
+        if (!options.TryGetValue("token-env", out var variable)) return Required(options, "token-hash");
+        var credential = readEnvironment(variable);
+        if (credential is null || credential.Length is < 24 or > 512 || credential.Any(c => c < 33 || c > 126))
+            throw new SwitchboardException("credential_unavailable", "The selected environment variable must contain an existing approved credential of 24..512 printable non-space ASCII characters");
+        return QueueStore.HashToken(credential);
     }
     internal static Dictionary<string, string> Options(string[] args, string[] allowed, string[]? flags = null)
     {

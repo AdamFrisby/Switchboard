@@ -16,6 +16,10 @@ public static class ApprovalCli
               --sender-profile PROFILE --recipient-profiles PROFILE,PROFILE --expires-at ISO8601
               [--max-route-seconds 3600] [--actions approve,deny,revoke] --revision CURRENT_POLICY_REVISION
           ... manager-revoke SCOPE
+          ... worker-prepare --profile PROFILE --session SESSION (--token-env VARIABLE | --token-hash SHA256)
+              --session-expires-at ISO8601 --request REQUEST --recipients SESSION,SESSION
+              --expires-at ISO8601 --revision CURRENT_POLICY_REVISION
+          ... worker-status REQUEST --fingerprint SAVED_HASH
           ... connections-request --id REQUEST --sender SESSION --recipients SESSION,SESSION
               --expires-at ISO8601 --revision CURRENT_POLICY_REVISION
           ... approvals [--state pending|approved|denied|revoked|expired] [--limit 20] [--after REQUEST_ID]
@@ -25,7 +29,10 @@ public static class ApprovalCli
           ... policy-audit [--after SEQUENCE] [--limit 50]
           ... policy-prune
 
-        First register each exact session with an existing approved credential and no routes, then bind
+        Worker-prepare combines registration, profile binding and a finite exact connection request in
+        one transaction; it derives identity from the owner profile and creates no route. Save its inputs
+        and fingerprint for exact retries and worker-status. Readiness is current evidence, not a lease.
+        Alternatively register each exact session with an existing approved credential and no routes, then bind
         its trusted harness/project/workspace to a profile. A profile is a policy template, not an identity.
         Profile ceilings permit approval; they do not create routes. Request content cannot grant access.
         Manager MCP tools can inspect/decide only requests inside owner-issued scope, cannot approve
@@ -35,9 +42,9 @@ public static class ApprovalCli
         expiry. Security/delegation revocation cancels derived routes. Explicit owner route commands replace
         managed route ownership. Prune removes expired request detail after seven days; audit is retained.
         """;
-    private static readonly string[] Commands = ["policy", "profile", "profile-bind", "profile-route", "manager-grant", "manager-revoke", "connections-request", "approvals", "approval-approve", "approval-deny", "approval-revoke", "policy-audit", "policy-prune"];
+    private static readonly string[] Commands = ["policy", "profile", "profile-bind", "profile-route", "manager-grant", "manager-revoke", "connections-request", "worker-prepare", "worker-status", "approvals", "approval-approve", "approval-deny", "approval-revoke", "policy-audit", "policy-prune"];
     public static bool Handles(string name) => Commands.Contains(name, StringComparer.Ordinal);
-    internal static object Run(QueueStore store, string[] args)
+    internal static object Run(QueueStore store, string[] args, Func<string, string?> readEnvironment)
     {
         Dictionary<string, string> Options(int offset, params string[] allowed) => OperatorCli.Options(args[offset..], allowed);
         string Need(Dictionary<string, string> options, string name) => OperatorCli.Required(options, name);
@@ -68,6 +75,14 @@ public static class ApprovalCli
                 return store.CreateManagerScope(new(Need(manager, "id"), Need(manager, "session"), Need(manager, "principal"), Need(manager, "sender-profile"),
                     Need(manager, "recipient-profiles").Split(','), Expiry(Need(manager, "expires-at")), Maximum(manager), actions.Contains("approve"), actions.Contains("deny"), actions.Contains("revoke")), Revision(manager));
             case "manager-revoke" when args.Length == 2: store.RevokeManagerScope(args[1]); return new { scope = args[1], revoked = true };
+            case "worker-prepare":
+                var prepare = Options(1, "profile", "session", "token-env", "token-hash", "session-expires-at", "request", "recipients", "expires-at", "revision");
+                var session = Need(prepare, "session");
+                return store.PrepareWorker(Need(prepare, "profile"), session, OperatorCli.ExistingCredentialHash(prepare, readEnvironment),
+                    Expiry(Need(prepare, "session-expires-at")), new(Need(prepare, "request"), session,
+                        Need(prepare, "recipients").Split(','), Expiry(Need(prepare, "expires-at")), Revision(prepare)));
+            case "worker-status" when args.Length >= 2:
+                var readiness = Options(2, "fingerprint"); return store.InspectWorkerRequest(args[1], Need(readiness, "fingerprint"));
             case "connections-request":
                 var request = Options(1, "id", "sender", "recipients", "expires-at", "revision");
                 return store.RequestConnections(new(Need(request, "id"), Need(request, "sender"), Need(request, "recipients").Split(','), Expiry(Need(request, "expires-at")), Revision(request)));

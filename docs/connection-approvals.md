@@ -83,6 +83,40 @@ approval's managed routes. `manager-revoke SCOPE` removes all remaining routes f
 Expired requests leave the pending page automatically. Inspect their unchanged fingerprint and
 deadline with `approvals --state expired`; an expired request cannot be approved or renewed by replay.
 
+## Preparing a worker in one transaction
+
+After the owner profiles/ceilings and exact recipients exist, `worker-prepare` combines registration,
+profile binding and connection request creation. It derives harness, project and workspace from the
+current trusted profile, accepts one existing approved session credential, and creates no route:
+
+```text
+worker-prepare --profile builders --session NEW_EXACT_SESSION --token-env APPROVED_SESSION_TOKEN
+  --session-expires-at <frozen-credential-deadline> --request UNIQUE_REQUEST --recipients review-session
+  --expires-at <frozen-route-deadline> --revision CURRENT_REVISION
+worker-status UNIQUE_REQUEST --fingerprint SAVED_REQUEST_HASH
+```
+
+Use `--token-hash` instead of `--token-env` when the runner already has the approved credential hash.
+Both expiries are absolute with an explicit timezone offset; preparation limits the credential to
+24 hours and the route to the existing session/profile ceilings. Save all inputs and the returned
+request fingerprint. Replaying identical preparation while still valid under the same policy revision creates no new session,
+request, route or audit. Wrong recipients, disabled scope, stale revision or invalid expiry roll the
+whole preparation back, so no half-registered worker is left behind. After any policy change, an exact preparation retry returns `policy_changed` even if it previously
+succeeded. Inspect the saved receipt with `worker-status` instead of silently editing its immutable
+inputs; an unrelated policy change does not cancel an already-approved valid route.
+
+`worker-status` reports `ready`, `blockedBy` and the exact reviewable request. Pending, denied,
+expired or revoked authority is never ready. Readiness requires all requested routes still belong to
+that same approval and the current sessions/profiles/ceilings remain valid. An independently replaced
+owner route does not count as the old request's approval. Normal manager Close preserves valid
+existing readiness; security or delegation revocation ends it. A status result is a point-in-time
+check, not a lease: every actual broker operation continues to check current authority.
+
+The recipient remains an exact separately registered session. This command does not spawn a process,
+create credentials, auto-approve work, run a polling worker or treat a claimed path as trusted proof.
+Use the existing native launch command only after the intended request is ready; automatic native
+adoption of a chosen approval receipt is a separate next slice.
+
 ## Lifecycle and limits
 
 - Each managed route has the request's original absolute expiry. A message accepted through it is

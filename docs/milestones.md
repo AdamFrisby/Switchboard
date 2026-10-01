@@ -2,7 +2,7 @@
 
 ## Current 1.0 work: 2026-10-01
 
-The current Release validation passes 527 broker specifications and 178 standalone assertions;
+The current Release validation passes 570 broker specifications and 178 standalone assertions;
 the latest full official-SDK process journey passed 59 assertions plus expected protocol errors.
 These are local synthetic results, not hosted CI or a production SLA.
 
@@ -10,6 +10,8 @@ Implemented since the early milestones below:
 
 - Reusable trusted worker profiles and versioned connection requests, with exact-session approval,
   scoped owner-issued manager delegation, same-principal self-expansion denial and audit
+- Atomic trusted-profile worker preparation and saved-fingerprint readiness inspection, with
+  exact retry reconciliation, no partial registration, current route ownership and one scoped wake
 - Explicit native Copilot manager-tool opt-in, with authenticated remote/local scope comparison;
   generic client catalogs stay messaging-only
 - Scoped approval-request MCP Events using the existing signed durable outbox, with transactional

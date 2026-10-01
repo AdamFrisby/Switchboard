@@ -107,6 +107,10 @@ public sealed partial class QueueStore
     public void BindWorkerSession(string session, string profileId, long expectedPolicyRevision)
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); PolicyTime(db, tx); ExpectedRevision(db, tx, expectedPolicyRevision);
+        BindWorkerSessionCore(db, tx, session, profileId); tx.Commit();
+    }
+    private void BindWorkerSessionCore(SqliteConnection db, SqliteTransaction tx, string session, string profileId)
+    {
         var binding = SessionViewCore(db, tx, session); var profile = Profile(db, tx, profileId);
         if (!profile.Enabled || binding.Harness != profile.Profile.Harness || binding.Project != profile.Profile.Project || binding.Workspace != profile.Profile.Workspace)
             throw new SwitchboardException("profile_binding_mismatch", "Trusted session harness, project and workspace must exactly match the owner profile");
@@ -115,11 +119,11 @@ public sealed partial class QueueStore
         {
             if (reader.GetString(0) != profileId || reader.GetInt64(1) != profile.Revision)
                 throw new SwitchboardException("immutable_binding", "Use a new exact session for a changed profile revision");
-            tx.Commit(); return;
+            return;
         }
         if (Scalar<long>(db, tx, "SELECT count(*) FROM session_profiles") >= 10000) throw Capacity();
         Run(db, tx, "INSERT INTO session_profiles VALUES($session,$profile,$revision)", ("$session", session), ("$profile", profileId), ("$revision", profile.Revision));
-        Audit(db, tx, "policy.session_bound", session, $"owner; profile={profileId}; revision={profile.Revision}"); tx.Commit();
+        Audit(db, tx, "policy.session_bound", session, $"owner; profile={profileId}; revision={profile.Revision}");
     }
     public void SetProfileCeiling(string senderProfile, string recipientProfile, bool allow, long expectedPolicyRevision)
     {
@@ -224,11 +228,17 @@ public sealed partial class QueueStore
             ("$session", session), ("$principal", scope.Principal)) > 0;
     public ConnectionApproval RequestConnections(ConnectionRequest request)
     {
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
+        var result = RequestConnectionsCore(db, tx, request); tx.Commit(); return result;
+    }
+    private ConnectionApproval RequestConnectionsCore(SqliteConnection db, SqliteTransaction tx, ConnectionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
         ValidId(request.Id, "request ID"); ValidId(request.Sender, "sender");
         if (request.Recipients is null || request.Recipients.Length is < 1 or > 32 || request.Recipients.Contains(request.Sender, StringComparer.Ordinal)
             || request.Recipients.Distinct(StringComparer.Ordinal).Count() != request.Recipients.Length) throw new SwitchboardException("invalid_request", "Request 1..32 distinct exact recipients other than the sender");
         request = request with { Recipients = request.Recipients.Order(StringComparer.Ordinal).ToArray() };
-        using var db = Open(); using var tx = db.BeginTransaction(deferred: false); var now = PolicyTime(db, tx); ExpectedRevision(db, tx, request.PolicyRevision);
+        var now = PolicyTime(db, tx); ExpectedRevision(db, tx, request.PolicyRevision);
         var sender = SessionViewCore(db, tx, request.Sender); var senderProfile = BoundProfile(db, tx, sender);
         var recipients = request.Recipients.Select(x => SessionViewCore(db, tx, x)).ToArray();
         var profiles = recipients.Select(x => BoundProfile(db, tx, x)).ToArray();
@@ -243,7 +253,7 @@ public sealed partial class QueueStore
         if (old is not null)
         {
             if (old != fingerprint) throw new SwitchboardException("request_conflict", "Request ID is already bound to different immutable content");
-            var replay = Approval(db, tx, request.Id); tx.Commit(); return replay;
+            return Approval(db, tx, request.Id);
         }
         if (Scalar<long>(db, tx, "SELECT count(*) FROM connection_requests") >= 4096) throw Capacity();
         PolicyBytes(db, tx, body);
@@ -251,7 +261,7 @@ public sealed partial class QueueStore
             ("$id", request.Id), ("$body", body), ("$fingerprint", fingerprint), ("$revision", request.PolicyRevision), ("$expires", request.ExpiresAt), ("$now", now));
         EnqueueApprovalEvents(db, tx, request.Id);
         Audit(db, tx, "policy.connection_requested", request.Id, $"trusted runner; fingerprint={fingerprint}; revision={request.PolicyRevision}");
-        var result = Approval(db, tx, request.Id); tx.Commit(); return result;
+        return Approval(db, tx, request.Id);
     }
     private static FrozenConnection Frozen(SqliteConnection db, SqliteTransaction tx, string id)
         => JsonSerializer.Deserialize<FrozenConnection>(Scalar<string>(db, tx, "SELECT body FROM connection_requests WHERE id=$id", ("$id", id))
