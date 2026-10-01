@@ -38,7 +38,7 @@ bearer_token_env_var = "SWITCHBOARD_SESSION_TOKEN"
 
 For same-machine testing only, replace the URL with `http://127.0.0.1:5080/mcp`. The trusted launcher injects `SWITCHBOARD_SESSION_TOKEN` into the process making the MCP connection before startup. Do not add a literal `Authorization` header to TOML. The [configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference) confirms that `bearer_token_env_var` names the environment variable, not its value.
 
-After approved setup, restart/reconnect the applicable host and inspect `/mcp`. Confirm all five `switchboard_*` tools appear, then follow the round-trip below. A missing/invalid credential must fail with HTTP 401; Switchboard has no anonymous fallback or OAuth login endpoint.
+After approved setup, restart/reconnect the applicable host and inspect `/mcp`. Confirm the five messaging `switchboard_*` tools appear (the broker also advertises four owner-scoped manager tools), then follow the round-trip below. A missing/invalid credential must fail with HTTP 401; Switchboard has no anonymous fallback or OAuth login endpoint.
 
 **Session-scope caveat:** this snippet configures a server connection, not a per-thread identity issuer. A shared configuration/process must not expose one session's credential to unrelated conversations or subagents. A trusted session adapter must establish that isolation before real use. Setting a working directory, `clientInfo`, or project config does not authenticate those claims.
 

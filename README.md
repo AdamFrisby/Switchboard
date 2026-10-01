@@ -72,7 +72,7 @@ Switchboard__Database=/operator-owned/switchboard.db \
   ASPNETCORE_URLS=http://127.0.0.1:5080 dotnet run --project src/Switchboard -- serve
 ```
 
-Use the [operator guide](docs/identity-and-operations.md) to register approved exact sessions, grant routes, inspect queues, and recover dead letters. There are no default credentials, no model registration/admin tools, and no required hand-edited JSON. Optional policy bootstrap is atomic and one-time; restarts preserve current database policy.
+Use the [operator guide](docs/identity-and-operations.md) to register approved exact sessions, grant routes, inspect queues, and recover dead letters. There are no default credentials or model-callable registration/delegation-creation tools, and no required hand-edited JSON. Scoped manager tools manage only existing owner-approved authority ceilings. Optional policy bootstrap is atomic and one-time; restarts preserve current database policy.
 
 Clients call `/mcp` with their session-specific bearer credential. See [client setup](docs/clients.md) for actual SDK/Codex/ChatGPT support and the remaining exact-session/live-host gates. Events are disabled until explicitly configured.
 
@@ -85,8 +85,12 @@ Clients call `/mcp` with their session-specific bearer credential. See [client s
 | `switchboard_read_inbox` | Lease messages for the authenticated session |
 | `switchboard_ack` | Acknowledge processing with the current lease receipt |
 | `switchboard_message_status` | Inspect a message sent by the authenticated session |
+| `switchboard_management_scopes` | Inspect current owner-issued scopes for this exact manager session |
+| `switchboard_approval_requests` | Review immutable requests within one delegated scope |
+| `switchboard_decide_connection` | Approve/deny the exact reviewed fingerprint and policy revision |
+| `switchboard_revoke_connection` | Revoke this scope's previously approved relationships and unprocessed work |
 
-Tools cannot choose the sender, claim a project, register an identity, widen routes, revoke another session or designate a successor.
+Messaging tools cannot choose the sender, claim a project, register an identity, change routes, revoke another session or designate a successor. The four management tools require explicit owner delegation; they may approve only frozen exact-session relationships within its current ceiling, never expand their own authority.
 
 ## Delivery promises
 
@@ -103,6 +107,6 @@ Clients without Events support call the durable inbox tool. An ordinary MCP conn
 - [Dependency review](docs/dependencies.md)
 - [Security policy and deployment gates](SECURITY.md)
 
-Current validation includes 249 core checks, 149 standalone checks (including the native launcher), the 55-assertion process-isolated SDK journey (plus 18 expected error checks), and 14 real Copilot ACP/MCP checks with a fake provider. A separate Tally adapter has completed synthetic wire/recovery tests against the broker; commercial state stays outside this project. The [Codex bridge](docs/standalone.md) is a synthetic protocol component, not a native CLI launcher. The Linux [native Copilot prompt-mode launcher](docs/copilot-native.md) has passed an actual CLI send/exit/broker-restart/later-recipient-read/ACK journey with a deterministic local provider. Interactive/fork/resume behavior, live-model completion and ChatGPT Events wake-up remain separate acceptance gates. CodeyBox, Agnes and JobTrack lifecycle integrations are not implemented.
+Validation includes broker and standalone suites, a process-isolated official-SDK journey, 70-session/15-project synthetic MCP acceptance, and real Copilot ACP/native checks with a deterministic local provider. See the dated [implementation and validation milestones](docs/milestones.md) for counts and limits. A separate Tally adapter has completed synthetic wire/recovery tests against the broker; commercial state stays outside this project. The [Codex bridge](docs/standalone.md) remains a synthetic protocol component. The [native Copilot launcher](docs/copilot-native.md) has real five-tool messaging lifecycle evidence; its nine-tool manager opt-in is tested with a fake executable and actual MCP. Interactive/fork/resume behavior, live-model completion and hosted manager wake remain separate acceptance gates. CodeyBox, Agnes and JobTrack lifecycle integrations are not implemented.
 
-Hosted CI is not installed because the existing GitHub credential lacks workflow permission. Local build/spec results are the current evidence; an uninstalled workflow is provided in `docs/ci-template.yml`.
+Hosted CI is not installed. Local build/spec results are the current evidence; an uninstalled workflow is provided in `docs/ci-template.yml`.
