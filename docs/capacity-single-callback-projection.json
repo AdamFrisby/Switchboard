@@ -1,0 +1,48 @@
+{
+  "projectionOnly": true,
+  "sourceMeasurements": {
+    "fleet": "artifacts/capacity-prototype/artifacts/measurement-56b1c7171f9f4099896f63e4d85f7ef4/results.json",
+    "receipts": "artifacts/runner-storage-1i70dyev/results.json",
+    "auditSamples": "artifacts/specs-1eac9a63c9ef41d198072210fb77cb5c/legacy-subscription.db"
+  },
+  "scenario": {
+    "hours": 720,
+    "activeWorkers": 70,
+    "newWorkersPerHour": 70,
+    "requestsPerWorkerHour": 2,
+    "messagesPerWorkerHour": 4,
+    "approvalCallbacks": 1,
+    "inboxCallbacks": 1,
+    "deliveryAttemptsPerEvent": 1,
+    "managerRefresh": "daily with15 scopes and15 callbacks"
+  },
+  "retentionAssumption": "Explicit hourly whole-conversation pruning after original expiry plus7 days; all relevant participants terminal. No automatic permission or physical erasure.",
+  "rows": {
+    "messagesAccepted": 201600,
+    "messagesRetainedUpper": 54040,
+    "requestsRetainedUpper": 23660,
+    "approvalOutboxRetained": 23660,
+    "inboxOutboxRetained": 54040,
+    "outboxTotal": 77700,
+    "sessionTombstones": 50430,
+    "bindings": 50400,
+    "retainedSubscriptions": 50850
+  },
+  "logicalBytes": {
+    "maxSize16KiBMessageBodies": 885391360,
+    "observedNoCallbackAuditExtrapolated": 98133607,
+    "completionAuditBytesPerObservedEvent": 127,
+    "subscriptionAuditBytesPerObservedSample": 114,
+    "callbackCompletionAuditProjected": 38404800,
+    "subscriptionAuditProjected": 5796900,
+    "combinedAuditProjected": 142335307
+  },
+  "findings": {
+    "256MiBAuditAdmissionCapReachedAtProjectedDays": 56.58,
+    "eightAttemptsPerEventWouldAddAuditBytes": 268833600,
+    "twoReceiptsPerWorkerHourFileAllocationProjected": 2064384000,
+    "auditReserveNoOpExhaustionResolved": false,
+    "fullFanoutThirtyDaySimulationExecuted": false,
+    "productionFleetPresetValidated": false
+  }
+}

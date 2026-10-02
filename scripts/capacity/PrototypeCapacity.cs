@@ -75,7 +75,7 @@ public sealed partial class QueueStore
                 THEN RAISE(ABORT,'prototype_capacity:approval_fanout') END;
             END;
             CREATE TRIGGER IF NOT EXISTS prototype_inbox_fanout BEFORE INSERT ON outbox WHEN NEW.message_id IS NOT NULL BEGIN
-              SELECT CASE WHEN (SELECT count(*) FROM outbox WHERE message_id=NEW.message_id)>=4
+              SELECT CASE WHEN (SELECT count(*) FROM outbox WHERE message_id=NEW.message_id AND subscription_id<>NEW.subscription_id)>=4
                 THEN RAISE(ABORT,'prototype_capacity:inbox_fanout') END;
             END;
             CREATE INDEX IF NOT EXISTS prototype_approval_subject ON outbox(approval_request_id) WHERE approval_request_id IS NOT NULL;

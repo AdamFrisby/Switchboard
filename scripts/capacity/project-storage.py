@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Arithmetic projection from recorded synthetic measurements; no authority or database writes."""
 import argparse,json,pathlib,sqlite3
-p=argparse.ArgumentParser();p.add_argument('--measurement',required=True);p.add_argument('--receipt-measurement',required=True);p.add_argument('--event-sample',required=True);p.add_argument('--output',required=True);a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--measurement',required=True);p.add_argument('--receipt-measurement',required=True);p.add_argument('--event-sample',required=True);p.add_argument('--output',required=True);p.add_argument('--approval-callbacks',type=int,default=8);p.add_argument('--inbox-callbacks',type=int,default=4);a=p.parse_args()
+if not 1<=a.approval_callbacks<=8 or not 1<=a.inbox_callbacks<=4:raise SystemExit('Use approval fan-out1..8 and inbox fan-out1..4')
 r=json.loads(pathlib.Path(a.measurement).read_text());fleet=r['records'][-1]
 receipts=json.loads(pathlib.Path(a.receipt_measurement).read_text())
 with sqlite3.connect(pathlib.Path(a.event_sample).resolve().as_uri()+'?mode=ro',uri=True) as db:
@@ -9,15 +10,15 @@ with sqlite3.connect(pathlib.Path(a.event_sample).resolve().as_uri()+'?mode=ro',
     subscription=db.execute("SELECT max(24+length(CAST(action||subject||detail AS BLOB))) FROM audit WHERE action='subscription.verified'").fetchone()[0]
 if completion is None or subscription is None:raise SystemExit('Need actual synthetic completion/subscription audit samples')
 hours=720;arrival_messages=70*4;arrival_requests=70*2
-approval_rows=arrival_requests*169*8;inbox_rows=arrival_messages*193*4
-subscriptions=arrival_messages*hours+15*8*30
+approval_rows=arrival_requests*169*a.approval_callbacks;inbox_rows=arrival_messages*193*a.inbox_callbacks
+subscriptions=70*a.inbox_callbacks*hours+15*a.approval_callbacks*30
 base_audit=fleet['storage']['counters']['audit_bytes']['used']/fleet['completedHours']*hours
-completion_audit=(arrival_requests*8+arrival_messages*4)*hours*completion
+completion_audit=(arrival_requests*a.approval_callbacks+arrival_messages*a.inbox_callbacks)*hours*completion
 subscription_audit=subscriptions*subscription
 projected_audit=base_audit+completion_audit+subscription_audit
 result={'projectionOnly':True,'sourceMeasurements':{'fleet':a.measurement,'receipts':a.receipt_measurement,'auditSamples':a.event_sample},
  'scenario':{'hours':hours,'activeWorkers':70,'newWorkersPerHour':70,'requestsPerWorkerHour':2,'messagesPerWorkerHour':4,
-             'approvalCallbacks':8,'inboxCallbacks':4,'deliveryAttemptsPerEvent':1,'managerRefresh':'daily with15 scopes and120 callbacks'},
+             'approvalCallbacks':a.approval_callbacks,'inboxCallbacks':a.inbox_callbacks,'deliveryAttemptsPerEvent':1,'managerRefresh':'daily with15 scopes and'+str(15*a.approval_callbacks)+' callbacks'},
  'retentionAssumption':'Explicit hourly whole-conversation pruning after original expiry plus7 days; all relevant participants terminal. No automatic permission or physical erasure.',
  'rows':{'messagesAccepted':arrival_messages*hours,'messagesRetainedUpper':arrival_messages*193,
          'requestsRetainedUpper':arrival_requests*169,'approvalOutboxRetained':approval_rows,'inboxOutboxRetained':inbox_rows,

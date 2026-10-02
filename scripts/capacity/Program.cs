@@ -63,6 +63,9 @@ var all = Stopwatch.StartNew();
     var pruned = q.PruneRetiredConversations(limit:1000,apply:true);
     Check(pruned.RemovedMessages == 1 && Used(file,"messages") == 1, "seven-day whole-conversation maintenance preserves the open-participant history");
     Check(Value(file,"SELECT count(*) FROM sessions") == 4,"compaction retains all credential/identity tombstones");
+    Cap(file,"messages",1);
+    Capacity(()=>q.Send("c",new("d","held-capacity","new body")),"messages");
+    Check(Used(file,"messages")==1,"open participant pins expired history and causes honest row-cap backpressure");
     clock.Advance(TimeSpan.FromDays(-8)); Denied(() => q.Authenticate("synthetic-capacity-fixture-a"),"unauthorized");
     q = new QueueStore(file,clock); Check(Used(file,"message_bytes") == Encoding.UTF8.GetByteCount("pinned body"),"restart reconciles counters after pruning");
     Sql(file,"UPDATE prototype_usage SET used=used+1 WHERE name='message_bytes'");
@@ -104,6 +107,13 @@ var all = Stopwatch.StartNew();
     Check(Used(file,"messages")==0 && Used(file,"audit_bytes")==audit,"shared event budget failure rolls back source message admission");
     Cap(file,"event_bytes",512L*1024*1024); var sent=q.Send("a",new("b","accepted","source"));
     Check(Used(file,"outbox")==12,"inbox fan-out remains four despite larger manager callback cap");
+    q=new QueueStore(file,clock,new(MaxProcessingAttempts:1));
+    var firstLease=q.ReadInbox("b").Single();clock.Advance(TimeSpan.FromSeconds(61));
+    Check(q.ReadInbox("b").Count==0 && q.Status("a",sent.MessageId).State=="dead","candidate quota preserves bounded processing attempts");
+    var originalExpiry=q.InspectMessages(messageId:sent.MessageId).Single().ExpiresAt;
+    q.RequeueDeadLetter(sent.MessageId);
+    Check(Used(file,"outbox")==12 && q.InspectMessages(messageId:sent.MessageId).Single().ExpiresAt==originalExpiry,
+        "explicit dead-letter reissue replaces four wake identities without renewing expiry or fan-out");
     Cap(file,"outbox",Used(file,"outbox"));
     Capacity(()=>q.Send("a",new("b","outbox-full","source")),"outbox");
     Check(Used(file,"messages")==1,"global outbox row quota rolls back a new source message");
@@ -189,12 +199,17 @@ if(requestedHours>0)
     if(completed>192)Check(pruned>0,"hourly full-horizon maintenance actually removes eligible conversations");
     var sorted=timings.Order().ToArray();
     records.Add(new{scenario="70-hourly-workers-15-projects-two-approvals-four-1KiB-messages", startingHour=startHour, requestedHours,completedHours=completed,stopCode=stop,
-        messagesAccepted=completed*280,requestsAccepted=completed*140,removedMessages=pruned,removedRequests=requestsPruned,
+        messagesAccepted=pruned+Used(file,"messages"),requestsAccepted=requestsPruned+Used(file,"requests"),removedMessages=pruned,removedRequests=requestsPruned,
         callbacks=0,effectiveDeadlineSeconds=3600,realSeconds=sw.Elapsed.TotalSeconds,completedCohortP50Ms=sorted.Length>0?sorted[sorted.Length/2]:0,
         completedCohortP95Ms=sorted.Length>0?sorted[(int)((sorted.Length-1)*.95)]:0,storage=Storage(file)});
-    using var captured=File.OpenRead(file);
-    File.WriteAllText(Path.Combine(root,"continuation.json"),JsonSerializer.Serialize(new {synthetic=true,database=Path.GetFullPath(file),
-        sha256=Convert.ToHexString(SHA256.HashData(captured)),completedHours=completed,removedMessages=pruned,removedRequests=requestsPruned}));
+    // Only these exits occur between completed cohorts. A quota/storage failure may have a
+    // partially completed cohort; keep evidence but never manufacture a safe resume point.
+    if(stop is null or "runtime_bound" or "free_space_reserve")
+    {
+        using var captured=File.OpenRead(file);
+        File.WriteAllText(Path.Combine(root,"continuation.json"),JsonSerializer.Serialize(new {synthetic=true,database=Path.GetFullPath(file),
+            sha256=Convert.ToHexString(SHA256.HashData(captured)),completedHours=completed,removedMessages=pruned,removedRequests=requestsPruned}));
+    }
 }
 var report=new{experimental=true,synthetic=true,sourceBaseline="25918eaa42939ed80fb9bcbeff0bdd965d93c3de",assertions=passed,realSeconds=all.Elapsed.TotalSeconds,
     externalCallbacks=0,models=0,claims="transactional prototype only; no supported preset, HTTP throughput, hosted wake or disk-safety guarantee",records};

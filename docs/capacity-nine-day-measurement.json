@@ -1,0 +1,204 @@
+{
+  "experimental": true,
+  "synthetic": true,
+  "sourceBaseline": "25918eaa42939ed80fb9bcbeff0bdd965d93c3de",
+  "assertions": 39,
+  "realSeconds": 728.7970583,
+  "externalCallbacks": 0,
+  "models": 0,
+  "claims": "transactional prototype only; no supported preset, HTTP throughput, hosted wake or disk-safety guarantee",
+  "records": [
+    {
+      "scenario": "transactional-boundaries",
+      "repeatedRestrictiveCallsBeforeReserveExhaustion": 3,
+      "storage": {
+        "databaseBytes": 282624,
+        "walBytes": 0,
+        "pageCount": 69,
+        "freePages": 8,
+        "counters": {
+          "approval_events": {
+            "used": 0,
+            "ceiling": 262144
+          },
+          "audit_bytes": {
+            "used": 1238,
+            "ceiling": 1258
+          },
+          "bindings": {
+            "used": 0,
+            "ceiling": 65536
+          },
+          "event_bytes": {
+            "used": 0,
+            "ceiling": 536870912
+          },
+          "message_bytes": {
+            "used": 11,
+            "ceiling": 32768
+          },
+          "messages": {
+            "used": 1,
+            "ceiling": 100000
+          },
+          "outbox": {
+            "used": 0,
+            "ceiling": 524288
+          },
+          "policy_bytes": {
+            "used": 0,
+            "ceiling": 67108864
+          },
+          "requests": {
+            "used": 0,
+            "ceiling": 32768
+          },
+          "scopes": {
+            "used": 0,
+            "ceiling": 16384
+          },
+          "sessions": {
+            "used": 4,
+            "ceiling": 4
+          },
+          "subscriptions": {
+            "used": 0,
+            "ceiling": 262144
+          }
+        }
+      }
+    },
+    {
+      "scenario": "coupled-callback-limits-storage-only",
+      "externalCallbacks": 0,
+      "storage": {
+        "databaseBytes": 258048,
+        "walBytes": 0,
+        "pageCount": 63,
+        "freePages": 0,
+        "counters": {
+          "approval_events": {
+            "used": 8,
+            "ceiling": 262144
+          },
+          "audit_bytes": {
+            "used": 3027,
+            "ceiling": 335544320
+          },
+          "bindings": {
+            "used": 2,
+            "ceiling": 2
+          },
+          "event_bytes": {
+            "used": 4946,
+            "ceiling": 536870912
+          },
+          "message_bytes": {
+            "used": 6,
+            "ceiling": 1073741824
+          },
+          "messages": {
+            "used": 1,
+            "ceiling": 100000
+          },
+          "outbox": {
+            "used": 12,
+            "ceiling": 12
+          },
+          "policy_bytes": {
+            "used": 770,
+            "ceiling": 770
+          },
+          "requests": {
+            "used": 1,
+            "ceiling": 1
+          },
+          "scopes": {
+            "used": 1,
+            "ceiling": 1
+          },
+          "sessions": {
+            "used": 3,
+            "ceiling": 131072
+          },
+          "subscriptions": {
+            "used": 14,
+            "ceiling": 14
+          }
+        }
+      }
+    },
+    {
+      "scenario": "70-hourly-workers-15-projects-two-approvals-four-1KiB-messages",
+      "startingHour": 146,
+      "requestedHours": 216,
+      "completedHours": 216,
+      "stopCode": null,
+      "messagesAccepted": 60480,
+      "requestsAccepted": 30240,
+      "removedMessages": 13440,
+      "removedRequests": 6580,
+      "callbacks": 0,
+      "effectiveDeadlineSeconds": 3600,
+      "realSeconds": 728.2303178,
+      "completedCohortP50Ms": 10329.1068,
+      "completedCohortP95Ms": 11414.564,
+      "storage": {
+        "databaseBytes": 135516160,
+        "walBytes": 0,
+        "pageCount": 33085,
+        "freePages": 147,
+        "counters": {
+          "approval_events": {
+            "used": 0,
+            "ceiling": 262144
+          },
+          "audit_bytes": {
+            "used": 29650067,
+            "ceiling": 335544320
+          },
+          "bindings": {
+            "used": 15120,
+            "ceiling": 65536
+          },
+          "event_bytes": {
+            "used": 0,
+            "ceiling": 536870912
+          },
+          "message_bytes": {
+            "used": 48168960,
+            "ceiling": 1073741824
+          },
+          "messages": {
+            "used": 47040,
+            "ceiling": 100000
+          },
+          "outbox": {
+            "used": 0,
+            "ceiling": 524288
+          },
+          "policy_bytes": {
+            "used": 13045205,
+            "ceiling": 67108864
+          },
+          "requests": {
+            "used": 23660,
+            "ceiling": 32768
+          },
+          "scopes": {
+            "used": 120,
+            "ceiling": 16384
+          },
+          "sessions": {
+            "used": 15129,
+            "ceiling": 131072
+          },
+          "subscriptions": {
+            "used": 0,
+            "ceiling": 262144
+          }
+        }
+      }
+    }
+  ]
+}

@@ -36,7 +36,9 @@ dotnet run --project tests/Switchboard.CapacityPrototype -c Release --no-build -
 ```
 
 The saved descriptor pins the completed hour and exact database SHA 256. A changed database rejects.
-This is test-fixture continuation only, not a new broker recovery/admission API. No model launch occurs.
+A quota/storage failure can stop midway through a cohort, so it produces evidence without a resume
+descriptor. Only successful or between-cohort runtime/free-space stops produce one. This is test-fixture
+continuation only, not a new broker recovery/admission API. No model launch occurs.
 
 The separate runner regression retains the existing 36 receipt checks, four native-wrapper checks
 and adds two exact-lookup cases beyond 4,200 earlier requests:
@@ -71,7 +73,15 @@ The first export stopped at its execution bound after 108 hours:30,240 messages,
 79,351,808 database bytes. Median completed cohort 6.65 seconds,95th percentile 11.32 seconds. Four
 experimental indexes raised progress to 146 hours under the same bound:40,880 messages and 20,440
 approvals, with median 4.86 seconds and 95th percentile 8.06 seconds. This is a development executor
-comparison, not a service-level promise. The continuation result is recorded separately. The completed [first](capacity-prototype-before-indexes.json)
+comparison, not a service-level promise. The [completed continuation](capacity-nine-day-measurement.json) reached 216 hours with no quota
+failure:60,480 accepted messages and 30,240 requests. Explicit hourly maintenance removed 13,440
+messages and 6,580 requests, leaving 47,040 messages and 23,660 requests;15,129 identity/credential
+tombstones remained. Final SQLite size was 135,516,160 bytes; all counters reconciled after restart.
+The indexed run took 724.3 seconds through hour 146 and 728.2 seconds for the remaining 70 hours.
+The second segment's median cohort was 10.33 seconds,95th percentile 11.41 seconds. WAL was zero at
+final observation; this does not establish its transient peak. These results apply to 1 KiB bodies,
+one-hour effective deadlines and no callbacks. The conservative 24-hour/maximum-fan-out projection
+remains a different, unexecuted envelope. The completed [first](capacity-prototype-before-indexes.json)
 and [indexed](capacity-prototype-indexed.json) measurements retain exact counts and timings.
 Use `--without-message-indexes` when preparing a separate comparison export; this removes only the
 four performance indexes, leaving transactional accounting and authority checks intact.
@@ -97,6 +107,21 @@ four performance indexes, leaving transactional accounting and authority checks 
 Run `python 3 scripts/capacity/measure-runner-storage.py` for filesystem-specific samples. They are
 explicitly non-adoptable sample records. `project-storage.py --help` describes the read-only arithmetic
 projection from the recorded fleet, receipt and actual synthetic event-audit samples.
+
+With one matched approval callback and one inbox callback, the same arithmetic projects about
+142 MB of audit instead ([projection](capacity-single-callback-projection.json)). This is a possible
+normal workload to validate next, not proof of the full combined callback run. Delivery retries,
+longer identifiers, retained subscriptions and filesystem overhead still count against the ceilings.
+
+## A smaller operator workload
+
+When one delegated scope covers both intended peers, the existing runner can prepare one immutable
+request containing both exact recipient IDs. That uses one receipt and one approval decision per
+worker launch, instead of two separate receipts; it creates no implicit relationship or wider scope.
+The launch gate still requires the approved recipient set to match exactly. Separate managers or
+later relationship changes can still require separate requests, so the measurements retain the
+more demanding two-request scenario. State the chosen layout instead of assuming every connection
+needs another launch receipt.
 
 ## Before a production configuration change
 
