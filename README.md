@@ -58,6 +58,8 @@ remaining runner/hosting acceptance and practical fleet limits.
 After the Release build, run `python3 scripts/operator_walkthrough.py`. The [step-by-step operator acceptance guide](docs/operator-acceptance.md) covers initialization, two exact synthetic sessions, denied/allowed routes, offline delivery, restart, inspection, successor recovery, revocation and cleanup. It uses the committed local MCP terminal client, with no model/provider or pre-existing credentials.
 
 For reusable profiles and scoped manager approval, follow the [connection approval walkthrough](docs/connection-approvals.md).
+The [saved runner setup](docs/runner.md) provides configure/prepare/status/launch commands with
+immutable receipts and one-shot launch admission, using existing approved credentials.
 Trusted runners still provision exact session identity; an owner or explicitly delegated manager can
 approve only the reviewed finite relationships. The new policy commands never generate credentials. On Linux, `python3 scripts/approval_walkthrough.py`
 reproduces preparation, scoped manager approval, gated native launch and offline delivery with

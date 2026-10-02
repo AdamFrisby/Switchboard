@@ -2,7 +2,7 @@
 
 ## Current 1.0 work: 2026-10-02
 
-The current Release validation passes 624 broker specifications and 203 standalone assertions;
+The current Release validation passes 624 broker specifications and 239 standalone assertions;
 the latest full official-SDK process journey passed 59 assertions plus expected protocol errors.
 These are local synthetic results, not hosted CI or a production SLA.
 
@@ -14,6 +14,10 @@ Implemented since the early milestones below:
   exact retry reconciliation, no partial registration, current route ownership and one scoped wake
 - Optional saved-request native launch admission, rechecked before credential release and capped by
   the original approval deadline; a 16-check fresh operator/manager/worker CLI journey passes
+- Saved trusted-runner configuration and immutable preparation/launch receipts. Thirty-six added
+  standalone checks cover exact interrupted-preparation reconciliation, profile/credential mismatch,
+  pending approval, concurrent/unknown launch refusal and inconsistent receipt rejection. The wrapper
+  saves no credential, provider settings or prompt and never grants a route or retries a model
 - Explicit native Copilot manager-tool opt-in, with authenticated remote/local scope comparison;
   generic client catalogs stay messaging-only
 - Scoped approval-request MCP Events using the existing signed durable outbox, with transactional
