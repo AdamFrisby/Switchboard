@@ -21,7 +21,7 @@ internal static class CombinedCapacitySizing
         { if (!value) throw new Exception(label); checks++; Console.WriteLine("PASS combined sizing: " + label); }
         void Save(string status) => File.WriteAllText(jsonPath, JsonSerializer.Serialize(new
         {
-            schema = 1, status, productionBaseline = "d6d35c9e66468c152c343e8c22aa5ee5257ed615",
+            schema = 1, status, productionBaseline = "7a2603bb5cbc36114b1629166fec4d0493baa2d4",
             synthetic = true, callbacks = "stored and settled through broker APIs; no HTTP transport",
             realProviderRequests = 0, externalCallbacks = 0, fleetPreset = false,
             timeBoundSeconds = 300, diskStopBytesPerDatabase = 512 * MiB, requiredFreeDiskBytes = 1024 * MiB,
@@ -42,6 +42,7 @@ internal static class CombinedCapacitySizing
             var secret = "whsec_" + Convert.ToBase64String(Enumerable.Repeat((byte)9, 32).ToArray());
             var started = Stopwatch.StartNew(); var phase = "initialize"; string? stop = null;
             var completed = 0; long requests = 0, messages = 0, callbacks = 0;
+            SessionBinding? firstBinding = null; SendRequest? firstSend = null;
             var observations = new List<object>(); long peakDatabase = 0, peakWal = 0;
             void Sample(string at)
             {
@@ -102,7 +103,7 @@ internal static class CombinedCapacitySizing
                     int[] Group(int w) => Enumerable.Range(0, 70).Where(x => x % 15 == w % 15).ToArray();
                     for (var w = 0; w < 70; w++)
                     {
-                        Guard(); q.RegisterSession(Binding(Id(w), "p" + w % 15));
+                        Guard(); var binding = Binding(Id(w), "p" + w % 15); firstBinding ??= binding; q.RegisterSession(binding);
                         q.BindWorkerSession(Id(w), "profile-" + w % 15, q.PolicyStatus().Revision);
                         for (var i = 0; i < 4; i++) q.SaveVerifiedSubscription(Id(w), $"https://synthetic.invalid/inbox/{hour}/{w}/{i}",
                             secret, clock.GetUtcNow().AddHours(1).ToUnixTimeSeconds(), protector);
@@ -127,7 +128,7 @@ internal static class CombinedCapacitySizing
                         for (var sequence = 0; sequence < 4; sequence++)
                         {
                             Guard(); var request = new SendRequest(recipient, $"message-{hour}-{sequence}", new string('x', payloadBytes), TtlSeconds: 3600);
-                            var sent = q.Send(Id(w), request); messages++;
+                            firstSend ??= request; var sent = q.Send(Id(w), request); messages++;
                             if (w == 0 && sequence == 0) Check(q.Send(Id(w), request).MessageId == sent.MessageId,
                                 "exact send receipt remains stable within the combined callback workload");
                         }
@@ -158,6 +159,38 @@ internal static class CombinedCapacitySizing
                     Console.WriteLine($"COMBINED payload={payloadBytes} hours={completed} messages={messages} callbacks={callbacks} real={started.Elapsed.TotalSeconds:F1}s");
                 }
                 Check(q.ListSessions().All(s => s.Status is "closed" or "revoked"), "normal exit and security revocation remain possible at the configured audit boundary");
+                phase = "original-deadline-compaction"; Guard();
+                var retained = Storage(file); var beforePreview = q.CapacityStatus();
+                var early = q.PruneRetiredConversations();
+                Check(early.EligibleConversations == 0 && Storage(file).Rows["messages"] == messages,
+                    "normal closure never skips the original post-expiry retention horizon");
+                clock.Advance(TimeSpan.FromDays(8));
+                var preview = q.PruneRetiredConversations(limit: 1000);
+                Check(preview.EligibleConversations == messages && !preview.Applied
+                    && JsonSerializer.Serialize(q.CapacityStatus(), Json) == JsonSerializer.Serialize(beforePreview, Json),
+                    "eligible compaction preview changes no capacity counters or audit charges");
+                var prunedRequests = q.PruneConnectionRequests();
+                var removed = q.PruneRetiredConversations(limit: 1000, apply: true);
+                Check(prunedRequests == requests && removed.RemovedMessages == messages && removed.RemovedEvents == messages * 4,
+                    "bounded maintenance reclaims every eligible request message and corresponding notification");
+                q = new QueueStore(file, clock); var compacted = Storage(file); var capacity = q.CapacityStatus();
+                Check(compacted.Rows["messages"] == 0 && compacted.Rows["outbox"] == 0 && compacted.Rows["connection_requests"] == 0
+                    && capacity.Usage.Single(x => x.Name == "messages").Used == 0 && capacity.Usage.Single(x => x.Name == "outbox").Used == 0,
+                    "restart reconciles reclaimed row capacity with actual message and event storage");
+                Check(compacted.Rows["sessions"] == retained.Rows["sessions"] && compacted.Rows["session_profiles"] == retained.Rows["session_profiles"]
+                    && !removed.PhysicalErasure && removed.SessionTombstonesRetained,
+                    "session and binding tombstones survive compaction without a physical-erasure claim");
+                Sample("retained-conversations-pruned");
+                clock.Advance(-TimeSpan.FromDays(8) - TimeSpan.FromHours(targetHours));
+                q.RegisterSession(firstBinding!); // Exact registration replay cannot reset a terminal identity.
+                var denied = 0;
+                try { q.Authenticate("synthetic-combined-only-" + firstBinding!.Id); }
+                catch (SwitchboardException error) when (error.Code == "unauthorized") { denied++; }
+                try { q.Send(firstBinding!.Id, firstSend!); }
+                catch (SwitchboardException error) when (error.Code == "unauthorized") { denied++; }
+                Check(denied == 2, "clock rollback and exact old registration/send replay cannot revive compacted work");
+                clock.Advance(TimeSpan.FromDays(8) + TimeSpan.FromHours(targetHours));
+
             }
             catch (SizingBound bound) { stop = bound.Code; }
             catch (SwitchboardException error) when (error.Code is "backpressure" or "policy_capacity") { stop = error.Code; }

@@ -5,7 +5,7 @@ The current opt-in capacity implementation passed a bounded combined storage exp
 measurement gaps for the workload below. It does not establish a sustained fleet preset, HTTP
 throughput, hosted wake, or a physical disk bound.
 
-The production code is unchanged from `d6d35c9`. The exercised broker DLL is identical to the clean
+The initial measurement recorded in source `6277f49` used production code unchanged from `d6d35c9`. The exercised broker DLL is identical to the clean
 `e45df9b` foreground bundle. [Recorded results](capacity-combined-measurement.json) include exact
 source/DLL hashes, policy values, intermediate and final row counts, logical charges and disk samples.
 The test-only Release build passed with zero warnings/errors; all 21 combined checks passed in
@@ -63,3 +63,23 @@ implementation, pinned participants, burst/backlog handling and separately measu
 backup/WAL peaks and callback retries. At the tested average rate, 70 × 4 × 24 × 30 is 201,600 accepted
 messages; the 100,000 retained-message ceiling depends on explicit eligible compaction to sustain it.
 No recommended fleet values are enabled or advertised by this experiment.
+
+## Retention follow-up
+
+The [follow-up measurement](capacity-retention-measurement.json), against production source
+`7a2603b`, passed 33 checks in 236.03 seconds. It repeats both workloads and adds an accelerated
+eight-day wait, preview-only checks, explicit existing seven-day maintenance, reopen, and attempted
+old-identity replay after moving the clock back. Product retention/defaults are unchanged.
+
+Across the two independent stores, maintenance removed 840 eligible messages, 420 approval requests
+and 6,720 associated notification rows. Messages, outbox rows and requests were zero after restart,
+and capacity counters agreed. All 212 session and 210 binding tombstones remained. Exact old
+registration, authentication and send replay could not regain authority after compaction.
+
+SQLite reused capacity internally: the 1 KiB store retained its 6,676,480-byte file with 1,230 free
+pages; the 16 KiB store retained its 7,974,912-byte file with 1,686 free pages. This is direct evidence
+that logical record removal is not physical file erasure or immediate filesystem shrinkage.
+
+The current optional command includes this follow-up. A successful finite cleanup cycle is useful
+correctness evidence, but it does not replace a sustained arrival-versus-compaction measurement or
+validate longer-term tombstone/audit growth, peak WAL, backups or runner directories.

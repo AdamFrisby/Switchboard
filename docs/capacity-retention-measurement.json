@@ -1,0 +1,2495 @@
+{
+  "schema": 1,
+  "status": "completed",
+  "productionBaseline": "7a2603bb5cbc36114b1629166fec4d0493baa2d4",
+  "synthetic": true,
+  "callbacks": "stored and settled through broker APIs; no HTTP transport",
+  "realProviderRequests": 0,
+  "externalCallbacks": 0,
+  "fleetPreset": false,
+  "timeBoundSeconds": 300,
+  "diskStopBytesPerDatabase": 536870912,
+  "requiredFreeDiskBytes": 1073741824,
+  "realSeconds": 236.0273347,
+  "checks": 33,
+  "results": [
+    {
+      "payloadBytes": 1024,
+      "targetHours": 2,
+      "completedHours": 2,
+      "phase": "original-deadline-compaction",
+      "stop": null,
+      "requests": 280,
+      "messages": 560,
+      "callbacks": 4480,
+      "sampledPeakDatabaseBytes": 6676480,
+      "sampledPeakWalBytes": 0,
+      "observations": [
+        {
+          "phase": "manager-subscriptions",
+          "completedHours": 0,
+          "requests": 0,
+          "messages": 0,
+          "callbacks": 0,
+          "realSeconds": 1.7819984,
+          "storage": {
+            "databaseBytes": 516096,
+            "walBytes": 0,
+            "pages": 126,
+            "freePages": 0,
+            "rows": {
+              "sessions": 1,
+              "session_profiles": 0,
+              "manager_scopes": 15,
+              "connection_requests": 0,
+              "managed_routes": 0,
+              "messages": 0,
+              "outbox": 0,
+              "audit": 167,
+              "subscriptions": 120
+            }
+          },
+          "capacity": {
+            "revision": 1,
+            "enabled": true,
+            "policy": {
+              "formatVersion": 1,
+              "retainedSessions": 131072,
+              "retainedBindings": 65536,
+              "retainedScopes": 16384,
+              "retainedRequests": 32768,
+              "retainedMessages": 100000,
+              "routes": 65536,
+              "managedRoutes": 4096,
+              "retainedSubscriptions": 262144,
+              "retainedOutbox": 524288,
+              "retainedApprovalEvents": 262144,
+              "activeCallbacksPerSession": 128,
+              "retainedCallbacksPerSession": 256,
+              "approvalFanout": 8,
+              "inboxFanout": 4,
+              "policyBytes": 67108864,
+              "messageBytes": 1073741824,
+              "eventBytes": 536870912,
+              "auditBytes": 536870912,
+              "dataBytes": 2147483648
+            },
+            "policySha256": "F2D3DD84C168CEC788AF85AA561CA271752121827E6DC3907B0FF5E2DBA2E523",
+            "usage": [
+              {
+                "name": "sessions",
+                "used": 1,
+                "limit": 131072,
+                "reserved": 0,
+                "remaining": 131071
+              },
+              {
+                "name": "bindings",
+                "used": 0,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65536
+              },
+              {
+                "name": "scopes",
+                "used": 15,
+                "limit": 16384,
+                "reserved": 0,
+                "remaining": 16369
+              },
+              {
+                "name": "requests",
+                "used": 0,
+                "limit": 32768,
+                "reserved": 0,
+                "remaining": 32768
+              },
+              {
+                "name": "messages",
+                "used": 0,
+                "limit": 100000,
+                "reserved": 0,
+                "remaining": 100000
+              },
+              {
+                "name": "routes",
+                "used": 0,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65536
+              },
+              {
+                "name": "managed_routes",
+                "used": 0,
+                "limit": 4096,
+                "reserved": 0,
+                "remaining": 4096
+              },
+              {
+                "name": "subscriptions",
+                "used": 120,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 262024
+              },
+              {
+                "name": "outbox",
+                "used": 0,
+                "limit": 524288,
+                "reserved": 0,
+                "remaining": 524288
+              },
+              {
+                "name": "approval_events",
+                "used": 0,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 262144
+              },
+              {
+                "name": "policy_bytes",
+                "used": 5160,
+                "limit": 67108864,
+                "reserved": 0,
+                "remaining": 67103704
+              },
+              {
+                "name": "message_bytes",
+                "used": 0,
+                "limit": 1073741824,
+                "reserved": 0,
+                "remaining": 1073741824
+              },
+              {
+                "name": "event_bytes",
+                "used": 17080,
+                "limit": 536870912,
+                "reserved": 0,
+                "remaining": 536853832
+              },
+              {
+                "name": "audit_bytes",
+                "used": 19995,
+                "limit": 536870912,
+                "reserved": 178688,
+                "remaining": 536672229
+              },
+              {
+                "name": "data_bytes",
+                "used": 86933,
+                "limit": 2147483648,
+                "reserved": 178688,
+                "remaining": 2147218027
+              }
+            ],
+            "reservedAuditBytes": 178688,
+            "reservedDataBytes": 178688,
+            "logicalAccountingOnly": true,
+            "runnerReceiptsPerDirectory": 4096
+          }
+        },
+        {
+          "phase": "approved",
+          "completedHours": 0,
+          "requests": 140,
+          "messages": 0,
+          "callbacks": 1120,
+          "realSeconds": 41.2992339,
+          "storage": {
+            "databaseBytes": 1933312,
+            "walBytes": 0,
+            "pages": 472,
+            "freePages": 0,
+            "rows": {
+              "sessions": 71,
+              "session_profiles": 70,
+              "manager_scopes": 15,
+              "connection_requests": 140,
+              "managed_routes": 140,
+              "messages": 0,
+              "outbox": 1120,
+              "audit": 1987,
+              "subscriptions": 400
+            }
+          },
+          "capacity": {
+            "revision": 1,
+            "enabled": true,
+            "policy": {
+              "formatVersion": 1,
+              "retainedSessions": 131072,
+              "retainedBindings": 65536,
+              "retainedScopes": 16384,
+              "retainedRequests": 32768,
+              "retainedMessages": 100000,
+              "routes": 65536,
+              "managedRoutes": 4096,
+              "retainedSubscriptions": 262144,
+              "retainedOutbox": 524288,
+              "retainedApprovalEvents": 262144,
+              "activeCallbacksPerSession": 128,
+              "retainedCallbacksPerSession": 256,
+              "approvalFanout": 8,
+              "inboxFanout": 4,
+              "policyBytes": 67108864,
+              "messageBytes": 1073741824,
+              "eventBytes": 536870912,
+              "auditBytes": 536870912,
+              "dataBytes": 2147483648
+            },
+            "policySha256": "F2D3DD84C168CEC788AF85AA561CA271752121827E6DC3907B0FF5E2DBA2E523",
+            "usage": [
+              {
+                "name": "sessions",
+                "used": 71,
+                "limit": 131072,
+                "reserved": 0,
+                "remaining": 131001
+              },
+              {
+                "name": "bindings",
+                "used": 70,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65466
+              },
+              {
+                "name": "scopes",
+                "used": 15,
+                "limit": 16384,
+                "reserved": 0,
+                "remaining": 16369
+              },
+              {
+                "name": "requests",
+                "used": 140,
+                "limit": 32768,
+                "reserved": 0,
+                "remaining": 32628
+              },
+              {
+                "name": "messages",
+                "used": 0,
+                "limit": 100000,
+                "reserved": 0,
+                "remaining": 100000
+              },
+              {
+                "name": "routes",
+                "used": 140,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65396
+              },
+              {
+                "name": "managed_routes",
+                "used": 140,
+                "limit": 4096,
+                "reserved": 0,
+                "remaining": 3956
+              },
+              {
+                "name": "subscriptions",
+                "used": 400,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261744
+              },
+              {
+                "name": "outbox",
+                "used": 1120,
+                "limit": 524288,
+                "reserved": 0,
+                "remaining": 523168
+              },
+              {
+                "name": "approval_events",
+                "used": 1120,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261024
+              },
+              {
+                "name": "policy_bytes",
+                "used": 80900,
+                "limit": 67108864,
+                "reserved": 0,
+                "remaining": 67027964
+              },
+              {
+                "name": "message_bytes",
+                "used": 0,
+                "limit": 1073741824,
+                "reserved": 0,
+                "remaining": 1073741824
+              },
+              {
+                "name": "event_bytes",
+                "used": 368320,
+                "limit": 536870912,
+                "reserved": 0,
+                "remaining": 536502592
+              },
+              {
+                "name": "audit_bytes",
+                "used": 262525,
+                "limit": 536870912,
+                "reserved": 1540608,
+                "remaining": 535067779
+              },
+              {
+                "name": "data_bytes",
+                "used": 1316593,
+                "limit": 2147483648,
+                "reserved": 1540608,
+                "remaining": 2144626447
+              }
+            ],
+            "reservedAuditBytes": 1540608,
+            "reservedDataBytes": 1540608,
+            "logicalAccountingOnly": true,
+            "runnerReceiptsPerDirectory": 4096
+          }
+        },
+        {
+          "phase": "message-callbacks",
+          "completedHours": 0,
+          "requests": 140,
+          "messages": 280,
+          "callbacks": 2240,
+          "realSeconds": 71.863791,
+          "storage": {
+            "databaseBytes": 3596288,
+            "walBytes": 0,
+            "pages": 878,
+            "freePages": 0,
+            "rows": {
+              "sessions": 71,
+              "session_profiles": 70,
+              "manager_scopes": 15,
+              "connection_requests": 140,
+              "managed_routes": 140,
+              "messages": 280,
+              "outbox": 2240,
+              "audit": 3387,
+              "subscriptions": 400
+            }
+          },
+          "capacity": {
+            "revision": 1,
+            "enabled": true,
+            "policy": {
+              "formatVersion": 1,
+              "retainedSessions": 131072,
+              "retainedBindings": 65536,
+              "retainedScopes": 16384,
+              "retainedRequests": 32768,
+              "retainedMessages": 100000,
+              "routes": 65536,
+              "managedRoutes": 4096,
+              "retainedSubscriptions": 262144,
+              "retainedOutbox": 524288,
+              "retainedApprovalEvents": 262144,
+              "activeCallbacksPerSession": 128,
+              "retainedCallbacksPerSession": 256,
+              "approvalFanout": 8,
+              "inboxFanout": 4,
+              "policyBytes": 67108864,
+              "messageBytes": 1073741824,
+              "eventBytes": 536870912,
+              "auditBytes": 536870912,
+              "dataBytes": 2147483648
+            },
+            "policySha256": "F2D3DD84C168CEC788AF85AA561CA271752121827E6DC3907B0FF5E2DBA2E523",
+            "usage": [
+              {
+                "name": "sessions",
+                "used": 71,
+                "limit": 131072,
+                "reserved": 0,
+                "remaining": 131001
+              },
+              {
+                "name": "bindings",
+                "used": 70,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65466
+              },
+              {
+                "name": "scopes",
+                "used": 15,
+                "limit": 16384,
+                "reserved": 0,
+                "remaining": 16369
+              },
+              {
+                "name": "requests",
+                "used": 140,
+                "limit": 32768,
+                "reserved": 0,
+                "remaining": 32628
+              },
+              {
+                "name": "messages",
+                "used": 280,
+                "limit": 100000,
+                "reserved": 0,
+                "remaining": 99720
+              },
+              {
+                "name": "routes",
+                "used": 140,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65396
+              },
+              {
+                "name": "managed_routes",
+                "used": 140,
+                "limit": 4096,
+                "reserved": 0,
+                "remaining": 3956
+              },
+              {
+                "name": "subscriptions",
+                "used": 400,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261744
+              },
+              {
+                "name": "outbox",
+                "used": 2240,
+                "limit": 524288,
+                "reserved": 0,
+                "remaining": 522048
+              },
+              {
+                "name": "approval_events",
+                "used": 1120,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261024
+              },
+              {
+                "name": "policy_bytes",
+                "used": 80900,
+                "limit": 67108864,
+                "reserved": 0,
+                "remaining": 67027964
+              },
+              {
+                "name": "message_bytes",
+                "used": 286720,
+                "limit": 1073741824,
+                "reserved": 0,
+                "remaining": 1073455104
+              },
+              {
+                "name": "event_bytes",
+                "used": 670560,
+                "limit": 536870912,
+                "reserved": 0,
+                "remaining": 536200352
+              },
+              {
+                "name": "audit_bytes",
+                "used": 439645,
+                "limit": 536870912,
+                "reserved": 2114048,
+                "remaining": 534317219
+              },
+              {
+                "name": "data_bytes",
+                "used": 2575593,
+                "limit": 2147483648,
+                "reserved": 2134488,
+                "remaining": 2142773567
+              }
+            ],
+            "reservedAuditBytes": 2114048,
+            "reservedDataBytes": 2134488,
+            "logicalAccountingOnly": true,
+            "runnerReceiptsPerDirectory": 4096
+          }
+        },
+        {
+          "phase": "closed",
+          "completedHours": 1,
+          "requests": 140,
+          "messages": 280,
+          "callbacks": 2240,
+          "realSeconds": 75.3160085,
+          "storage": {
+            "databaseBytes": 3604480,
+            "walBytes": 0,
+            "pages": 880,
+            "freePages": 0,
+            "rows": {
+              "sessions": 71,
+              "session_profiles": 70,
+              "manager_scopes": 15,
+              "connection_requests": 140,
+              "managed_routes": 140,
+              "messages": 280,
+              "outbox": 2240,
+              "audit": 3737,
+              "subscriptions": 400
+            }
+          },
+          "capacity": {
+            "revision": 1,
+            "enabled": true,
+            "policy": {
+              "formatVersion": 1,
+              "retainedSessions": 131072,
+              "retainedBindings": 65536,
+              "retainedScopes": 16384,
+              "retainedRequests": 32768,
+              "retainedMessages": 100000,
+              "routes": 65536,
+              "managedRoutes": 4096,
+              "retainedSubscriptions": 262144,
+              "retainedOutbox": 524288,
+              "retainedApprovalEvents": 262144,
+              "activeCallbacksPerSession": 128,
+              "retainedCallbacksPerSession": 256,
+              "approvalFanout": 8,
+              "inboxFanout": 4,
+              "policyBytes": 67108864,
+              "messageBytes": 1073741824,
+              "eventBytes": 536870912,
+              "auditBytes": 536870912,
+              "dataBytes": 2147483648
+            },
+            "policySha256": "F2D3DD84C168CEC788AF85AA561CA271752121827E6DC3907B0FF5E2DBA2E523",
+            "usage": [
+              {
+                "name": "sessions",
+                "used": 71,
+                "limit": 131072,
+                "reserved": 0,
+                "remaining": 131001
+              },
+              {
+                "name": "bindings",
+                "used": 70,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65466
+              },
+              {
+                "name": "scopes",
+                "used": 15,
+                "limit": 16384,
+                "reserved": 0,
+                "remaining": 16369
+              },
+              {
+                "name": "requests",
+                "used": 140,
+                "limit": 32768,
+                "reserved": 0,
+                "remaining": 32628
+              },
+              {
+                "name": "messages",
+                "used": 280,
+                "limit": 100000,
+                "reserved": 0,
+                "remaining": 99720
+              },
+              {
+                "name": "routes",
+                "used": 0,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65536
+              },
+              {
+                "name": "managed_routes",
+                "used": 140,
+                "limit": 4096,
+                "reserved": 0,
+                "remaining": 3956
+              },
+              {
+                "name": "subscriptions",
+                "used": 400,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261744
+              },
+              {
+                "name": "outbox",
+                "used": 2240,
+                "limit": 524288,
+                "reserved": 0,
+                "remaining": 522048
+              },
+              {
+                "name": "approval_events",
+                "used": 1120,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261024
+              },
+              {
+                "name": "policy_bytes",
+                "used": 80900,
+                "limit": 67108864,
+                "reserved": 0,
+                "remaining": 67027964
+              },
+              {
+                "name": "message_bytes",
+                "used": 286720,
+                "limit": 1073741824,
+                "reserved": 0,
+                "remaining": 1073455104
+              },
+              {
+                "name": "event_bytes",
+                "used": 670560,
+                "limit": 536870912,
+                "reserved": 0,
+                "remaining": 536200352
+              },
+              {
+                "name": "audit_bytes",
+                "used": 475015,
+                "limit": 536870912,
+                "reserved": 1182208,
+                "remaining": 535213689
+              },
+              {
+                "name": "data_bytes",
+                "used": 2629203,
+                "limit": 2147483648,
+                "reserved": 1182208,
+                "remaining": 2143672237
+              }
+            ],
+            "reservedAuditBytes": 1182208,
+            "reservedDataBytes": 1182208,
+            "logicalAccountingOnly": true,
+            "runnerReceiptsPerDirectory": 4096
+          }
+        },
+        {
+          "phase": "approved",
+          "completedHours": 1,
+          "requests": 280,
+          "messages": 280,
+          "callbacks": 3360,
+          "realSeconds": 117.1251963,
+          "storage": {
+            "databaseBytes": 5025792,
+            "walBytes": 0,
+            "pages": 1227,
+            "freePages": 0,
+            "rows": {
+              "sessions": 141,
+              "session_profiles": 140,
+              "manager_scopes": 15,
+              "connection_requests": 280,
+              "managed_routes": 140,
+              "messages": 280,
+              "outbox": 3360,
+              "audit": 5557,
+              "subscriptions": 680
+            }
+          },
+          "capacity": {
+            "revision": 1,
+            "enabled": true,
+            "policy": {
+              "formatVersion": 1,
+              "retainedSessions": 131072,
+              "retainedBindings": 65536,
+              "retainedScopes": 16384,
+              "retainedRequests": 32768,
+              "retainedMessages": 100000,
+              "routes": 65536,
+              "managedRoutes": 4096,
+              "retainedSubscriptions": 262144,
+              "retainedOutbox": 524288,
+              "retainedApprovalEvents": 262144,
+              "activeCallbacksPerSession": 128,
+              "retainedCallbacksPerSession": 256,
+              "approvalFanout": 8,
+              "inboxFanout": 4,
+              "policyBytes": 67108864,
+              "messageBytes": 1073741824,
+              "eventBytes": 536870912,
+              "auditBytes": 536870912,
+              "dataBytes": 2147483648
+            },
+            "policySha256": "F2D3DD84C168CEC788AF85AA561CA271752121827E6DC3907B0FF5E2DBA2E523",
+            "usage": [
+              {
+                "name": "sessions",
+                "used": 141,
+                "limit": 131072,
+                "reserved": 0,
+                "remaining": 130931
+              },
+              {
+                "name": "bindings",
+                "used": 140,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65396
+              },
+              {
+                "name": "scopes",
+                "used": 15,
+                "limit": 16384,
+                "reserved": 0,
+                "remaining": 16369
+              },
+              {
+                "name": "requests",
+                "used": 280,
+                "limit": 32768,
+                "reserved": 0,
+                "remaining": 32488
+              },
+              {
+                "name": "messages",
+                "used": 280,
+                "limit": 100000,
+                "reserved": 0,
+                "remaining": 99720
+              },
+              {
+                "name": "routes",
+                "used": 140,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65396
+              },
+              {
+                "name": "managed_routes",
+                "used": 140,
+                "limit": 4096,
+                "reserved": 0,
+                "remaining": 3956
+              },
+              {
+                "name": "subscriptions",
+                "used": 680,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261464
+              },
+              {
+                "name": "outbox",
+                "used": 3360,
+                "limit": 524288,
+                "reserved": 0,
+                "remaining": 520928
+              },
+              {
+                "name": "approval_events",
+                "used": 2240,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 259904
+              },
+              {
+                "name": "policy_bytes",
+                "used": 156640,
+                "limit": 67108864,
+                "reserved": 0,
+                "remaining": 66952224
+              },
+              {
+                "name": "message_bytes",
+                "used": 286720,
+                "limit": 1073741824,
+                "reserved": 0,
+                "remaining": 1073455104
+              },
+              {
+                "name": "event_bytes",
+                "used": 1021800,
+                "limit": 536870912,
+                "reserved": 0,
+                "remaining": 535849112
+              },
+              {
+                "name": "audit_bytes",
+                "used": 717545,
+                "limit": 536870912,
+                "reserved": 2257408,
+                "remaining": 533895959
+              },
+              {
+                "name": "data_bytes",
+                "used": 3839423,
+                "limit": 2147483648,
+                "reserved": 2257408,
+                "remaining": 2141386817
+              }
+            ],
+            "reservedAuditBytes": 2257408,
+            "reservedDataBytes": 2257408,
+            "logicalAccountingOnly": true,
+            "runnerReceiptsPerDirectory": 4096
+          }
+        },
+        {
+          "phase": "message-callbacks",
+          "completedHours": 1,
+          "requests": 280,
+          "messages": 560,
+          "callbacks": 4480,
+          "realSeconds": 149.1505893,
+          "storage": {
+            "databaseBytes": 6668288,
+            "walBytes": 0,
+            "pages": 1628,
+            "freePages": 0,
+            "rows": {
+              "sessions": 141,
+              "session_profiles": 140,
+              "manager_scopes": 15,
+              "connection_requests": 280,
+              "managed_routes": 140,
+              "messages": 560,
+              "outbox": 4480,
+              "audit": 6957,
+              "subscriptions": 680
+            }
+          },
+          "capacity": {
+            "revision": 1,
+            "enabled": true,
+            "policy": {
+              "formatVersion": 1,
+              "retainedSessions": 131072,
+              "retainedBindings": 65536,
+              "retainedScopes": 16384,
+              "retainedRequests": 32768,
+              "retainedMessages": 100000,
+              "routes": 65536,
+              "managedRoutes": 4096,
+              "retainedSubscriptions": 262144,
+              "retainedOutbox": 524288,
+              "retainedApprovalEvents": 262144,
+              "activeCallbacksPerSession": 128,
+              "retainedCallbacksPerSession": 256,
+              "approvalFanout": 8,
+              "inboxFanout": 4,
+              "policyBytes": 67108864,
+              "messageBytes": 1073741824,
+              "eventBytes": 536870912,
+              "auditBytes": 536870912,
+              "dataBytes": 2147483648
+            },
+            "policySha256": "F2D3DD84C168CEC788AF85AA561CA271752121827E6DC3907B0FF5E2DBA2E523",
+            "usage": [
+              {
+                "name": "sessions",
+                "used": 141,
+                "limit": 131072,
+                "reserved": 0,
+                "remaining": 130931
+              },
+              {
+                "name": "bindings",
+                "used": 140,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65396
+              },
+              {
+                "name": "scopes",
+                "used": 15,
+                "limit": 16384,
+                "reserved": 0,
+                "remaining": 16369
+              },
+              {
+                "name": "requests",
+                "used": 280,
+                "limit": 32768,
+                "reserved": 0,
+                "remaining": 32488
+              },
+              {
+                "name": "messages",
+                "used": 560,
+                "limit": 100000,
+                "reserved": 0,
+                "remaining": 99440
+              },
+              {
+                "name": "routes",
+                "used": 140,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65396
+              },
+              {
+                "name": "managed_routes",
+                "used": 140,
+                "limit": 4096,
+                "reserved": 0,
+                "remaining": 3956
+              },
+              {
+                "name": "subscriptions",
+                "used": 680,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261464
+              },
+              {
+                "name": "outbox",
+                "used": 4480,
+                "limit": 524288,
+                "reserved": 0,
+                "remaining": 519808
+              },
+              {
+                "name": "approval_events",
+                "used": 2240,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 259904
+              },
+              {
+                "name": "policy_bytes",
+                "used": 156640,
+                "limit": 67108864,
+                "reserved": 0,
+                "remaining": 66952224
+              },
+              {
+                "name": "message_bytes",
+                "used": 573440,
+                "limit": 1073741824,
+                "reserved": 0,
+                "remaining": 1073168384
+              },
+              {
+                "name": "event_bytes",
+                "used": 1324040,
+                "limit": 536870912,
+                "reserved": 0,
+                "remaining": 535546872
+              },
+              {
+                "name": "audit_bytes",
+                "used": 894665,
+                "limit": 536870912,
+                "reserved": 2830848,
+                "remaining": 533145399
+              },
+              {
+                "name": "data_bytes",
+                "used": 5098423,
+                "limit": 2147483648,
+                "reserved": 2851288,
+                "remaining": 2139533937
+              }
+            ],
+            "reservedAuditBytes": 2830848,
+            "reservedDataBytes": 2851288,
+            "logicalAccountingOnly": true,
+            "runnerReceiptsPerDirectory": 4096
+          }
+        },
+        {
+          "phase": "closed",
+          "completedHours": 2,
+          "requests": 280,
+          "messages": 560,
+          "callbacks": 4480,
+          "realSeconds": 152.7671337,
+          "storage": {
+            "databaseBytes": 6676480,
+            "walBytes": 0,
+            "pages": 1630,
+            "freePages": 4,
+            "rows": {
+              "sessions": 141,
+              "session_profiles": 140,
+              "manager_scopes": 15,
+              "connection_requests": 280,
+              "managed_routes": 0,
+              "messages": 560,
+              "outbox": 4480,
+              "audit": 7310,
+              "subscriptions": 680
+            }
+          },
+          "capacity": {
+            "revision": 2,
+            "enabled": true,
+            "policy": {
+              "formatVersion": 1,
+              "retainedSessions": 131072,
+              "retainedBindings": 65536,
+              "retainedScopes": 16384,
+              "retainedRequests": 32768,
+              "retainedMessages": 100000,
+              "routes": 65536,
+              "managedRoutes": 4096,
+              "retainedSubscriptions": 262144,
+              "retainedOutbox": 524288,
+              "retainedApprovalEvents": 262144,
+              "activeCallbacksPerSession": 128,
+              "retainedCallbacksPerSession": 256,
+              "approvalFanout": 8,
+              "inboxFanout": 4,
+              "policyBytes": 67108864,
+              "messageBytes": 1073741824,
+              "eventBytes": 536870912,
+              "auditBytes": 3463597,
+              "dataBytes": 2147483648
+            },
+            "policySha256": "A3A66D1C4FD30B539DF225079100AEB0D467177CB68AFF040F2A1DFA1F864B15",
+            "usage": [
+              {
+                "name": "sessions",
+                "used": 141,
+                "limit": 131072,
+                "reserved": 0,
+                "remaining": 130931
+              },
+              {
+                "name": "bindings",
+                "used": 140,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65396
+              },
+              {
+                "name": "scopes",
+                "used": 15,
+                "limit": 16384,
+                "reserved": 0,
+                "remaining": 16369
+              },
+              {
+                "name": "requests",
+                "used": 280,
+                "limit": 32768,
+                "reserved": 0,
+                "remaining": 32488
+              },
+              {
+                "name": "messages",
+                "used": 560,
+                "limit": 100000,
+                "reserved": 0,
+                "remaining": 99440
+              },
+              {
+                "name": "routes",
+                "used": 0,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65536
+              },
+              {
+                "name": "managed_routes",
+                "used": 0,
+                "limit": 4096,
+                "reserved": 0,
+                "remaining": 4096
+              },
+              {
+                "name": "subscriptions",
+                "used": 680,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261464
+              },
+              {
+                "name": "outbox",
+                "used": 4480,
+                "limit": 524288,
+                "reserved": 0,
+                "remaining": 519808
+              },
+              {
+                "name": "approval_events",
+                "used": 2240,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 259904
+              },
+              {
+                "name": "policy_bytes",
+                "used": 156640,
+                "limit": 67108864,
+                "reserved": 0,
+                "remaining": 66952224
+              },
+              {
+                "name": "message_bytes",
+                "used": 573440,
+                "limit": 1073741824,
+                "reserved": 0,
+                "remaining": 1073168384
+              },
+              {
+                "name": "event_bytes",
+                "used": 1324040,
+                "limit": 536870912,
+                "reserved": 0,
+                "remaining": 535546872
+              },
+              {
+                "name": "audit_bytes",
+                "used": 930455,
+                "limit": 3463597,
+                "reserved": 1472000,
+                "remaining": 1061142
+              },
+              {
+                "name": "data_bytes",
+                "used": 5133227,
+                "limit": 2147483648,
+                "reserved": 1472000,
+                "remaining": 2140878421
+              }
+            ],
+            "reservedAuditBytes": 1472000,
+            "reservedDataBytes": 1472000,
+            "logicalAccountingOnly": true,
+            "runnerReceiptsPerDirectory": 4096
+          }
+        },
+        {
+          "phase": "retained-conversations-pruned",
+          "completedHours": 2,
+          "requests": 280,
+          "messages": 560,
+          "callbacks": 4480,
+          "realSeconds": 153.40399,
+          "storage": {
+            "databaseBytes": 6676480,
+            "walBytes": 0,
+            "pages": 1630,
+            "freePages": 1230,
+            "rows": {
+              "sessions": 141,
+              "session_profiles": 140,
+              "manager_scopes": 0,
+              "connection_requests": 0,
+              "managed_routes": 0,
+              "messages": 0,
+              "outbox": 0,
+              "audit": 7312,
+              "subscriptions": 680
+            }
+          },
+          "capacity": {
+            "revision": 2,
+            "enabled": true,
+            "policy": {
+              "formatVersion": 1,
+              "retainedSessions": 131072,
+              "retainedBindings": 65536,
+              "retainedScopes": 16384,
+              "retainedRequests": 32768,
+              "retainedMessages": 100000,
+              "routes": 65536,
+              "managedRoutes": 4096,
+              "retainedSubscriptions": 262144,
+              "retainedOutbox": 524288,
+              "retainedApprovalEvents": 262144,
+              "activeCallbacksPerSession": 128,
+              "retainedCallbacksPerSession": 256,
+              "approvalFanout": 8,
+              "inboxFanout": 4,
+              "policyBytes": 67108864,
+              "messageBytes": 1073741824,
+              "eventBytes": 536870912,
+              "auditBytes": 3463597,
+              "dataBytes": 2147483648
+            },
+            "policySha256": "A3A66D1C4FD30B539DF225079100AEB0D467177CB68AFF040F2A1DFA1F864B15",
+            "usage": [
+              {
+                "name": "sessions",
+                "used": 141,
+                "limit": 131072,
+                "reserved": 0,
+                "remaining": 130931
+              },
+              {
+                "name": "bindings",
+                "used": 140,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65396
+              },
+              {
+                "name": "scopes",
+                "used": 0,
+                "limit": 16384,
+                "reserved": 0,
+                "remaining": 16384
+              },
+              {
+                "name": "requests",
+                "used": 0,
+                "limit": 32768,
+                "reserved": 0,
+                "remaining": 32768
+              },
+              {
+                "name": "messages",
+                "used": 0,
+                "limit": 100000,
+                "reserved": 0,
+                "remaining": 100000
+              },
+              {
+                "name": "routes",
+                "used": 0,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65536
+              },
+              {
+                "name": "managed_routes",
+                "used": 0,
+                "limit": 4096,
+                "reserved": 0,
+                "remaining": 4096
+              },
+              {
+                "name": "subscriptions",
+                "used": 680,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261464
+              },
+              {
+                "name": "outbox",
+                "used": 0,
+                "limit": 524288,
+                "reserved": 0,
+                "remaining": 524288
+              },
+              {
+                "name": "approval_events",
+                "used": 0,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 262144
+              },
+              {
+                "name": "policy_bytes",
+                "used": 1605,
+                "limit": 67108864,
+                "reserved": 0,
+                "remaining": 67107259
+              },
+              {
+                "name": "message_bytes",
+                "used": 0,
+                "limit": 1073741824,
+                "reserved": 0,
+                "remaining": 1073741824
+              },
+              {
+                "name": "event_bytes",
+                "used": 96520,
+                "limit": 536870912,
+                "reserved": 0,
+                "remaining": 536774392
+              },
+              {
+                "name": "audit_bytes",
+                "used": 930807,
+                "limit": 3463597,
+                "reserved": 174080,
+                "remaining": 2358710
+              },
+              {
+                "name": "data_bytes",
+                "used": 1739723,
+                "limit": 2147483648,
+                "reserved": 174080,
+                "remaining": 2145569845
+              }
+            ],
+            "reservedAuditBytes": 174080,
+            "reservedDataBytes": 174080,
+            "logicalAccountingOnly": true,
+            "runnerReceiptsPerDirectory": 4096
+          }
+        },
+        {
+          "phase": "terminal",
+          "completedHours": 2,
+          "requests": 280,
+          "messages": 560,
+          "callbacks": 4480,
+          "realSeconds": 153.4383415,
+          "storage": {
+            "databaseBytes": 6676480,
+            "walBytes": 0,
+            "pages": 1630,
+            "freePages": 1230,
+            "rows": {
+              "sessions": 141,
+              "session_profiles": 140,
+              "manager_scopes": 0,
+              "connection_requests": 0,
+              "managed_routes": 0,
+              "messages": 0,
+              "outbox": 0,
+              "audit": 7312,
+              "subscriptions": 680
+            }
+          },
+          "capacity": {
+            "revision": 2,
+            "enabled": true,
+            "policy": {
+              "formatVersion": 1,
+              "retainedSessions": 131072,
+              "retainedBindings": 65536,
+              "retainedScopes": 16384,
+              "retainedRequests": 32768,
+              "retainedMessages": 100000,
+              "routes": 65536,
+              "managedRoutes": 4096,
+              "retainedSubscriptions": 262144,
+              "retainedOutbox": 524288,
+              "retainedApprovalEvents": 262144,
+              "activeCallbacksPerSession": 128,
+              "retainedCallbacksPerSession": 256,
+              "approvalFanout": 8,
+              "inboxFanout": 4,
+              "policyBytes": 67108864,
+              "messageBytes": 1073741824,
+              "eventBytes": 536870912,
+              "auditBytes": 3463597,
+              "dataBytes": 2147483648
+            },
+            "policySha256": "A3A66D1C4FD30B539DF225079100AEB0D467177CB68AFF040F2A1DFA1F864B15",
+            "usage": [
+              {
+                "name": "sessions",
+                "used": 141,
+                "limit": 131072,
+                "reserved": 0,
+                "remaining": 130931
+              },
+              {
+                "name": "bindings",
+                "used": 140,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65396
+              },
+              {
+                "name": "scopes",
+                "used": 0,
+                "limit": 16384,
+                "reserved": 0,
+                "remaining": 16384
+              },
+              {
+                "name": "requests",
+                "used": 0,
+                "limit": 32768,
+                "reserved": 0,
+                "remaining": 32768
+              },
+              {
+                "name": "messages",
+                "used": 0,
+                "limit": 100000,
+                "reserved": 0,
+                "remaining": 100000
+              },
+              {
+                "name": "routes",
+                "used": 0,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65536
+              },
+              {
+                "name": "managed_routes",
+                "used": 0,
+                "limit": 4096,
+                "reserved": 0,
+                "remaining": 4096
+              },
+              {
+                "name": "subscriptions",
+                "used": 680,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261464
+              },
+              {
+                "name": "outbox",
+                "used": 0,
+                "limit": 524288,
+                "reserved": 0,
+                "remaining": 524288
+              },
+              {
+                "name": "approval_events",
+                "used": 0,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 262144
+              },
+              {
+                "name": "policy_bytes",
+                "used": 1605,
+                "limit": 67108864,
+                "reserved": 0,
+                "remaining": 67107259
+              },
+              {
+                "name": "message_bytes",
+                "used": 0,
+                "limit": 1073741824,
+                "reserved": 0,
+                "remaining": 1073741824
+              },
+              {
+                "name": "event_bytes",
+                "used": 96520,
+                "limit": 536870912,
+                "reserved": 0,
+                "remaining": 536774392
+              },
+              {
+                "name": "audit_bytes",
+                "used": 930807,
+                "limit": 3463597,
+                "reserved": 174080,
+                "remaining": 2358710
+              },
+              {
+                "name": "data_bytes",
+                "used": 1739723,
+                "limit": 2147483648,
+                "reserved": 174080,
+                "remaining": 2145569845
+              }
+            ],
+            "reservedAuditBytes": 174080,
+            "reservedDataBytes": 174080,
+            "logicalAccountingOnly": true,
+            "runnerReceiptsPerDirectory": 4096
+          }
+        }
+      ]
+    },
+    {
+      "payloadBytes": 16384,
+      "targetHours": 1,
+      "completedHours": 1,
+      "phase": "original-deadline-compaction",
+      "stop": null,
+      "requests": 140,
+      "messages": 280,
+      "callbacks": 2240,
+      "sampledPeakDatabaseBytes": 7974912,
+      "sampledPeakWalBytes": 0,
+      "observations": [
+        {
+          "phase": "manager-subscriptions",
+          "completedHours": 0,
+          "requests": 0,
+          "messages": 0,
+          "callbacks": 0,
+          "realSeconds": 1.7962925,
+          "storage": {
+            "databaseBytes": 516096,
+            "walBytes": 0,
+            "pages": 126,
+            "freePages": 0,
+            "rows": {
+              "sessions": 1,
+              "session_profiles": 0,
+              "manager_scopes": 15,
+              "connection_requests": 0,
+              "managed_routes": 0,
+              "messages": 0,
+              "outbox": 0,
+              "audit": 167,
+              "subscriptions": 120
+            }
+          },
+          "capacity": {
+            "revision": 1,
+            "enabled": true,
+            "policy": {
+              "formatVersion": 1,
+              "retainedSessions": 131072,
+              "retainedBindings": 65536,
+              "retainedScopes": 16384,
+              "retainedRequests": 32768,
+              "retainedMessages": 100000,
+              "routes": 65536,
+              "managedRoutes": 4096,
+              "retainedSubscriptions": 262144,
+              "retainedOutbox": 524288,
+              "retainedApprovalEvents": 262144,
+              "activeCallbacksPerSession": 128,
+              "retainedCallbacksPerSession": 256,
+              "approvalFanout": 8,
+              "inboxFanout": 4,
+              "policyBytes": 67108864,
+              "messageBytes": 1073741824,
+              "eventBytes": 536870912,
+              "auditBytes": 536870912,
+              "dataBytes": 2147483648
+            },
+            "policySha256": "F2D3DD84C168CEC788AF85AA561CA271752121827E6DC3907B0FF5E2DBA2E523",
+            "usage": [
+              {
+                "name": "sessions",
+                "used": 1,
+                "limit": 131072,
+                "reserved": 0,
+                "remaining": 131071
+              },
+              {
+                "name": "bindings",
+                "used": 0,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65536
+              },
+              {
+                "name": "scopes",
+                "used": 15,
+                "limit": 16384,
+                "reserved": 0,
+                "remaining": 16369
+              },
+              {
+                "name": "requests",
+                "used": 0,
+                "limit": 32768,
+                "reserved": 0,
+                "remaining": 32768
+              },
+              {
+                "name": "messages",
+                "used": 0,
+                "limit": 100000,
+                "reserved": 0,
+                "remaining": 100000
+              },
+              {
+                "name": "routes",
+                "used": 0,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65536
+              },
+              {
+                "name": "managed_routes",
+                "used": 0,
+                "limit": 4096,
+                "reserved": 0,
+                "remaining": 4096
+              },
+              {
+                "name": "subscriptions",
+                "used": 120,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 262024
+              },
+              {
+                "name": "outbox",
+                "used": 0,
+                "limit": 524288,
+                "reserved": 0,
+                "remaining": 524288
+              },
+              {
+                "name": "approval_events",
+                "used": 0,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 262144
+              },
+              {
+                "name": "policy_bytes",
+                "used": 5160,
+                "limit": 67108864,
+                "reserved": 0,
+                "remaining": 67103704
+              },
+              {
+                "name": "message_bytes",
+                "used": 0,
+                "limit": 1073741824,
+                "reserved": 0,
+                "remaining": 1073741824
+              },
+              {
+                "name": "event_bytes",
+                "used": 17080,
+                "limit": 536870912,
+                "reserved": 0,
+                "remaining": 536853832
+              },
+              {
+                "name": "audit_bytes",
+                "used": 19995,
+                "limit": 536870912,
+                "reserved": 178688,
+                "remaining": 536672229
+              },
+              {
+                "name": "data_bytes",
+                "used": 86933,
+                "limit": 2147483648,
+                "reserved": 178688,
+                "remaining": 2147218027
+              }
+            ],
+            "reservedAuditBytes": 178688,
+            "reservedDataBytes": 178688,
+            "logicalAccountingOnly": true,
+            "runnerReceiptsPerDirectory": 4096
+          }
+        },
+        {
+          "phase": "approved",
+          "completedHours": 0,
+          "requests": 140,
+          "messages": 0,
+          "callbacks": 1120,
+          "realSeconds": 44.3080359,
+          "storage": {
+            "databaseBytes": 1933312,
+            "walBytes": 0,
+            "pages": 472,
+            "freePages": 0,
+            "rows": {
+              "sessions": 71,
+              "session_profiles": 70,
+              "manager_scopes": 15,
+              "connection_requests": 140,
+              "managed_routes": 140,
+              "messages": 0,
+              "outbox": 1120,
+              "audit": 1987,
+              "subscriptions": 400
+            }
+          },
+          "capacity": {
+            "revision": 1,
+            "enabled": true,
+            "policy": {
+              "formatVersion": 1,
+              "retainedSessions": 131072,
+              "retainedBindings": 65536,
+              "retainedScopes": 16384,
+              "retainedRequests": 32768,
+              "retainedMessages": 100000,
+              "routes": 65536,
+              "managedRoutes": 4096,
+              "retainedSubscriptions": 262144,
+              "retainedOutbox": 524288,
+              "retainedApprovalEvents": 262144,
+              "activeCallbacksPerSession": 128,
+              "retainedCallbacksPerSession": 256,
+              "approvalFanout": 8,
+              "inboxFanout": 4,
+              "policyBytes": 67108864,
+              "messageBytes": 1073741824,
+              "eventBytes": 536870912,
+              "auditBytes": 536870912,
+              "dataBytes": 2147483648
+            },
+            "policySha256": "F2D3DD84C168CEC788AF85AA561CA271752121827E6DC3907B0FF5E2DBA2E523",
+            "usage": [
+              {
+                "name": "sessions",
+                "used": 71,
+                "limit": 131072,
+                "reserved": 0,
+                "remaining": 131001
+              },
+              {
+                "name": "bindings",
+                "used": 70,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65466
+              },
+              {
+                "name": "scopes",
+                "used": 15,
+                "limit": 16384,
+                "reserved": 0,
+                "remaining": 16369
+              },
+              {
+                "name": "requests",
+                "used": 140,
+                "limit": 32768,
+                "reserved": 0,
+                "remaining": 32628
+              },
+              {
+                "name": "messages",
+                "used": 0,
+                "limit": 100000,
+                "reserved": 0,
+                "remaining": 100000
+              },
+              {
+                "name": "routes",
+                "used": 140,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65396
+              },
+              {
+                "name": "managed_routes",
+                "used": 140,
+                "limit": 4096,
+                "reserved": 0,
+                "remaining": 3956
+              },
+              {
+                "name": "subscriptions",
+                "used": 400,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261744
+              },
+              {
+                "name": "outbox",
+                "used": 1120,
+                "limit": 524288,
+                "reserved": 0,
+                "remaining": 523168
+              },
+              {
+                "name": "approval_events",
+                "used": 1120,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261024
+              },
+              {
+                "name": "policy_bytes",
+                "used": 80900,
+                "limit": 67108864,
+                "reserved": 0,
+                "remaining": 67027964
+              },
+              {
+                "name": "message_bytes",
+                "used": 0,
+                "limit": 1073741824,
+                "reserved": 0,
+                "remaining": 1073741824
+              },
+              {
+                "name": "event_bytes",
+                "used": 368320,
+                "limit": 536870912,
+                "reserved": 0,
+                "remaining": 536502592
+              },
+              {
+                "name": "audit_bytes",
+                "used": 262525,
+                "limit": 536870912,
+                "reserved": 1540608,
+                "remaining": 535067779
+              },
+              {
+                "name": "data_bytes",
+                "used": 1316593,
+                "limit": 2147483648,
+                "reserved": 1540608,
+                "remaining": 2144626447
+              }
+            ],
+            "reservedAuditBytes": 1540608,
+            "reservedDataBytes": 1540608,
+            "logicalAccountingOnly": true,
+            "runnerReceiptsPerDirectory": 4096
+          }
+        },
+        {
+          "phase": "message-callbacks",
+          "completedHours": 0,
+          "requests": 140,
+          "messages": 280,
+          "callbacks": 2240,
+          "realSeconds": 78.414711,
+          "storage": {
+            "databaseBytes": 7950336,
+            "walBytes": 0,
+            "pages": 1941,
+            "freePages": 0,
+            "rows": {
+              "sessions": 71,
+              "session_profiles": 70,
+              "manager_scopes": 15,
+              "connection_requests": 140,
+              "managed_routes": 140,
+              "messages": 280,
+              "outbox": 2240,
+              "audit": 3387,
+              "subscriptions": 400
+            }
+          },
+          "capacity": {
+            "revision": 1,
+            "enabled": true,
+            "policy": {
+              "formatVersion": 1,
+              "retainedSessions": 131072,
+              "retainedBindings": 65536,
+              "retainedScopes": 16384,
+              "retainedRequests": 32768,
+              "retainedMessages": 100000,
+              "routes": 65536,
+              "managedRoutes": 4096,
+              "retainedSubscriptions": 262144,
+              "retainedOutbox": 524288,
+              "retainedApprovalEvents": 262144,
+              "activeCallbacksPerSession": 128,
+              "retainedCallbacksPerSession": 256,
+              "approvalFanout": 8,
+              "inboxFanout": 4,
+              "policyBytes": 67108864,
+              "messageBytes": 1073741824,
+              "eventBytes": 536870912,
+              "auditBytes": 536870912,
+              "dataBytes": 2147483648
+            },
+            "policySha256": "F2D3DD84C168CEC788AF85AA561CA271752121827E6DC3907B0FF5E2DBA2E523",
+            "usage": [
+              {
+                "name": "sessions",
+                "used": 71,
+                "limit": 131072,
+                "reserved": 0,
+                "remaining": 131001
+              },
+              {
+                "name": "bindings",
+                "used": 70,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65466
+              },
+              {
+                "name": "scopes",
+                "used": 15,
+                "limit": 16384,
+                "reserved": 0,
+                "remaining": 16369
+              },
+              {
+                "name": "requests",
+                "used": 140,
+                "limit": 32768,
+                "reserved": 0,
+                "remaining": 32628
+              },
+              {
+                "name": "messages",
+                "used": 280,
+                "limit": 100000,
+                "reserved": 0,
+                "remaining": 99720
+              },
+              {
+                "name": "routes",
+                "used": 140,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65396
+              },
+              {
+                "name": "managed_routes",
+                "used": 140,
+                "limit": 4096,
+                "reserved": 0,
+                "remaining": 3956
+              },
+              {
+                "name": "subscriptions",
+                "used": 400,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261744
+              },
+              {
+                "name": "outbox",
+                "used": 2240,
+                "limit": 524288,
+                "reserved": 0,
+                "remaining": 522048
+              },
+              {
+                "name": "approval_events",
+                "used": 1120,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261024
+              },
+              {
+                "name": "policy_bytes",
+                "used": 80900,
+                "limit": 67108864,
+                "reserved": 0,
+                "remaining": 67027964
+              },
+              {
+                "name": "message_bytes",
+                "used": 4587520,
+                "limit": 1073741824,
+                "reserved": 0,
+                "remaining": 1069154304
+              },
+              {
+                "name": "event_bytes",
+                "used": 670560,
+                "limit": 536870912,
+                "reserved": 0,
+                "remaining": 536200352
+              },
+              {
+                "name": "audit_bytes",
+                "used": 439645,
+                "limit": 536870912,
+                "reserved": 2114048,
+                "remaining": 534317219
+              },
+              {
+                "name": "data_bytes",
+                "used": 6876393,
+                "limit": 2147483648,
+                "reserved": 2134488,
+                "remaining": 2138472767
+              }
+            ],
+            "reservedAuditBytes": 2114048,
+            "reservedDataBytes": 2134488,
+            "logicalAccountingOnly": true,
+            "runnerReceiptsPerDirectory": 4096
+          }
+        },
+        {
+          "phase": "closed",
+          "completedHours": 1,
+          "requests": 140,
+          "messages": 280,
+          "callbacks": 2240,
+          "realSeconds": 82.0140613,
+          "storage": {
+            "databaseBytes": 7974912,
+            "walBytes": 0,
+            "pages": 1947,
+            "freePages": 8,
+            "rows": {
+              "sessions": 71,
+              "session_profiles": 70,
+              "manager_scopes": 15,
+              "connection_requests": 140,
+              "managed_routes": 0,
+              "messages": 280,
+              "outbox": 2240,
+              "audit": 3740,
+              "subscriptions": 400
+            }
+          },
+          "capacity": {
+            "revision": 2,
+            "enabled": true,
+            "policy": {
+              "formatVersion": 1,
+              "retainedSessions": 131072,
+              "retainedBindings": 65536,
+              "retainedScopes": 16384,
+              "retainedRequests": 32768,
+              "retainedMessages": 100000,
+              "routes": 65536,
+              "managedRoutes": 4096,
+              "retainedSubscriptions": 262144,
+              "retainedOutbox": 524288,
+              "retainedApprovalEvents": 262144,
+              "activeCallbacksPerSession": 128,
+              "retainedCallbacksPerSession": 256,
+              "approvalFanout": 8,
+              "inboxFanout": 4,
+              "policyBytes": 67108864,
+              "messageBytes": 1073741824,
+              "eventBytes": 536870912,
+              "auditBytes": 2291777,
+              "dataBytes": 2147483648
+            },
+            "policySha256": "F2D4B104F4084654C4CBD72F10032AA495BEF3669B4AB8558F3D3035C64B3939",
+            "usage": [
+              {
+                "name": "sessions",
+                "used": 71,
+                "limit": 131072,
+                "reserved": 0,
+                "remaining": 131001
+              },
+              {
+                "name": "bindings",
+                "used": 70,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65466
+              },
+              {
+                "name": "scopes",
+                "used": 15,
+                "limit": 16384,
+                "reserved": 0,
+                "remaining": 16369
+              },
+              {
+                "name": "requests",
+                "used": 140,
+                "limit": 32768,
+                "reserved": 0,
+                "remaining": 32628
+              },
+              {
+                "name": "messages",
+                "used": 280,
+                "limit": 100000,
+                "reserved": 0,
+                "remaining": 99720
+              },
+              {
+                "name": "routes",
+                "used": 0,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65536
+              },
+              {
+                "name": "managed_routes",
+                "used": 0,
+                "limit": 4096,
+                "reserved": 0,
+                "remaining": 4096
+              },
+              {
+                "name": "subscriptions",
+                "used": 400,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261744
+              },
+              {
+                "name": "outbox",
+                "used": 2240,
+                "limit": 524288,
+                "reserved": 0,
+                "remaining": 522048
+              },
+              {
+                "name": "approval_events",
+                "used": 1120,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261024
+              },
+              {
+                "name": "policy_bytes",
+                "used": 80900,
+                "limit": 67108864,
+                "reserved": 0,
+                "remaining": 67027964
+              },
+              {
+                "name": "message_bytes",
+                "used": 4587520,
+                "limit": 1073741824,
+                "reserved": 0,
+                "remaining": 1069154304
+              },
+              {
+                "name": "event_bytes",
+                "used": 670560,
+                "limit": 536870912,
+                "reserved": 0,
+                "remaining": 536200352
+              },
+              {
+                "name": "audit_bytes",
+                "used": 475435,
+                "limit": 2291777,
+                "reserved": 755200,
+                "remaining": 1061142
+              },
+              {
+                "name": "data_bytes",
+                "used": 6911197,
+                "limit": 2147483648,
+                "reserved": 755200,
+                "remaining": 2139817251
+              }
+            ],
+            "reservedAuditBytes": 755200,
+            "reservedDataBytes": 755200,
+            "logicalAccountingOnly": true,
+            "runnerReceiptsPerDirectory": 4096
+          }
+        },
+        {
+          "phase": "retained-conversations-pruned",
+          "completedHours": 1,
+          "requests": 140,
+          "messages": 280,
+          "callbacks": 2240,
+          "realSeconds": 82.4206563,
+          "storage": {
+            "databaseBytes": 7974912,
+            "walBytes": 0,
+            "pages": 1947,
+            "freePages": 1686,
+            "rows": {
+              "sessions": 71,
+              "session_profiles": 70,
+              "manager_scopes": 0,
+              "connection_requests": 0,
+              "managed_routes": 0,
+              "messages": 0,
+              "outbox": 0,
+              "audit": 3742,
+              "subscriptions": 400
+            }
+          },
+          "capacity": {
+            "revision": 2,
+            "enabled": true,
+            "policy": {
+              "formatVersion": 1,
+              "retainedSessions": 131072,
+              "retainedBindings": 65536,
+              "retainedScopes": 16384,
+              "retainedRequests": 32768,
+              "retainedMessages": 100000,
+              "routes": 65536,
+              "managedRoutes": 4096,
+              "retainedSubscriptions": 262144,
+              "retainedOutbox": 524288,
+              "retainedApprovalEvents": 262144,
+              "activeCallbacksPerSession": 128,
+              "retainedCallbacksPerSession": 256,
+              "approvalFanout": 8,
+              "inboxFanout": 4,
+              "policyBytes": 67108864,
+              "messageBytes": 1073741824,
+              "eventBytes": 536870912,
+              "auditBytes": 2291777,
+              "dataBytes": 2147483648
+            },
+            "policySha256": "F2D4B104F4084654C4CBD72F10032AA495BEF3669B4AB8558F3D3035C64B3939",
+            "usage": [
+              {
+                "name": "sessions",
+                "used": 71,
+                "limit": 131072,
+                "reserved": 0,
+                "remaining": 131001
+              },
+              {
+                "name": "bindings",
+                "used": 70,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65466
+              },
+              {
+                "name": "scopes",
+                "used": 0,
+                "limit": 16384,
+                "reserved": 0,
+                "remaining": 16384
+              },
+              {
+                "name": "requests",
+                "used": 0,
+                "limit": 32768,
+                "reserved": 0,
+                "remaining": 32768
+              },
+              {
+                "name": "messages",
+                "used": 0,
+                "limit": 100000,
+                "reserved": 0,
+                "remaining": 100000
+              },
+              {
+                "name": "routes",
+                "used": 0,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65536
+              },
+              {
+                "name": "managed_routes",
+                "used": 0,
+                "limit": 4096,
+                "reserved": 0,
+                "remaining": 4096
+              },
+              {
+                "name": "subscriptions",
+                "used": 400,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261744
+              },
+              {
+                "name": "outbox",
+                "used": 0,
+                "limit": 524288,
+                "reserved": 0,
+                "remaining": 524288
+              },
+              {
+                "name": "approval_events",
+                "used": 0,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 262144
+              },
+              {
+                "name": "policy_bytes",
+                "used": 1605,
+                "limit": 67108864,
+                "reserved": 0,
+                "remaining": 67107259
+              },
+              {
+                "name": "message_bytes",
+                "used": 0,
+                "limit": 1073741824,
+                "reserved": 0,
+                "remaining": 1073741824
+              },
+              {
+                "name": "event_bytes",
+                "used": 56800,
+                "limit": 536870912,
+                "reserved": 0,
+                "remaining": 536814112
+              },
+              {
+                "name": "audit_bytes",
+                "used": 475787,
+                "limit": 2291777,
+                "reserved": 102400,
+                "remaining": 1713590
+              },
+              {
+                "name": "data_bytes",
+                "used": 910733,
+                "limit": 2147483648,
+                "reserved": 102400,
+                "remaining": 2146470515
+              }
+            ],
+            "reservedAuditBytes": 102400,
+            "reservedDataBytes": 102400,
+            "logicalAccountingOnly": true,
+            "runnerReceiptsPerDirectory": 4096
+          }
+        },
+        {
+          "phase": "terminal",
+          "completedHours": 1,
+          "requests": 140,
+          "messages": 280,
+          "callbacks": 2240,
+          "realSeconds": 82.4629935,
+          "storage": {
+            "databaseBytes": 7974912,
+            "walBytes": 0,
+            "pages": 1947,
+            "freePages": 1686,
+            "rows": {
+              "sessions": 71,
+              "session_profiles": 70,
+              "manager_scopes": 0,
+              "connection_requests": 0,
+              "managed_routes": 0,
+              "messages": 0,
+              "outbox": 0,
+              "audit": 3742,
+              "subscriptions": 400
+            }
+          },
+          "capacity": {
+            "revision": 2,
+            "enabled": true,
+            "policy": {
+              "formatVersion": 1,
+              "retainedSessions": 131072,
+              "retainedBindings": 65536,
+              "retainedScopes": 16384,
+              "retainedRequests": 32768,
+              "retainedMessages": 100000,
+              "routes": 65536,
+              "managedRoutes": 4096,
+              "retainedSubscriptions": 262144,
+              "retainedOutbox": 524288,
+              "retainedApprovalEvents": 262144,
+              "activeCallbacksPerSession": 128,
+              "retainedCallbacksPerSession": 256,
+              "approvalFanout": 8,
+              "inboxFanout": 4,
+              "policyBytes": 67108864,
+              "messageBytes": 1073741824,
+              "eventBytes": 536870912,
+              "auditBytes": 2291777,
+              "dataBytes": 2147483648
+            },
+            "policySha256": "F2D4B104F4084654C4CBD72F10032AA495BEF3669B4AB8558F3D3035C64B3939",
+            "usage": [
+              {
+                "name": "sessions",
+                "used": 71,
+                "limit": 131072,
+                "reserved": 0,
+                "remaining": 131001
+              },
+              {
+                "name": "bindings",
+                "used": 70,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65466
+              },
+              {
+                "name": "scopes",
+                "used": 0,
+                "limit": 16384,
+                "reserved": 0,
+                "remaining": 16384
+              },
+              {
+                "name": "requests",
+                "used": 0,
+                "limit": 32768,
+                "reserved": 0,
+                "remaining": 32768
+              },
+              {
+                "name": "messages",
+                "used": 0,
+                "limit": 100000,
+                "reserved": 0,
+                "remaining": 100000
+              },
+              {
+                "name": "routes",
+                "used": 0,
+                "limit": 65536,
+                "reserved": 0,
+                "remaining": 65536
+              },
+              {
+                "name": "managed_routes",
+                "used": 0,
+                "limit": 4096,
+                "reserved": 0,
+                "remaining": 4096
+              },
+              {
+                "name": "subscriptions",
+                "used": 400,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 261744
+              },
+              {
+                "name": "outbox",
+                "used": 0,
+                "limit": 524288,
+                "reserved": 0,
+                "remaining": 524288
+              },
+              {
+                "name": "approval_events",
+                "used": 0,
+                "limit": 262144,
+                "reserved": 0,
+                "remaining": 262144
+              },
+              {
+                "name": "policy_bytes",
+                "used": 1605,
+                "limit": 67108864,
+                "reserved": 0,
+                "remaining": 67107259
+              },
+              {
+                "name": "message_bytes",
+                "used": 0,
+                "limit": 1073741824,
+                "reserved": 0,
+                "remaining": 1073741824
+              },
+              {
+                "name": "event_bytes",
+                "used": 56800,
+                "limit": 536870912,
+                "reserved": 0,
+                "remaining": 536814112
+              },
+              {
+                "name": "audit_bytes",
+                "used": 475787,
+                "limit": 2291777,
+                "reserved": 102400,
+                "remaining": 1713590
+              },
+              {
+                "name": "data_bytes",
+                "used": 910733,
+                "limit": 2147483648,
+                "reserved": 102400,
+                "remaining": 2146470515
+              }
+            ],
+            "reservedAuditBytes": 102400,
+            "reservedDataBytes": 102400,
+            "logicalAccountingOnly": true,
+            "runnerReceiptsPerDirectory": 4096
+          }
+        }
+      ]
+    }
+  ],
+  "recordedOn": "2026-10-02",
+  "fixtureSourceSha256": "e7613ed8363bb279975840b7ea8c7d2550b5bc51364ac52111c5d8f251b67d6c",
+  "brokerDllSha256": "c0267ac24020189714b59ea8f636d6e3ce88b4dec91a747a7c3a11ec8c536171",
+  "logSha256": "10aa3e513e8504f231730f04f8af3704e4562d88568092a224e3fc6771b38082",
+  "sourceProvenance": "Production source unchanged from published7a2603b; test-only accelerated retention follow-up. No deployed policy change."
+}
