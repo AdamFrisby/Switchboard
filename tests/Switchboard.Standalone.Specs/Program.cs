@@ -13,6 +13,10 @@ using Switchboard.Standalone;
 
 var passed = 0;
 void Check(bool condition, string label) { if (!condition) throw new Exception("FAIL: " + label); Console.WriteLine("PASS " + label); passed++; }
+if (args is ["--runner-publication-check"])
+{
+    await RunnerPublicationCases.RunAsync(Check); Console.WriteLine($"{passed} runner publication checks passed"); return;
+}
 async Task Denied(Func<Task> action, string code, string label)
 {
     try { await action(); }
@@ -239,6 +243,7 @@ await app.StopAsync();
 await NativeCopilotCases.RunAsync(Check);
 await LocalMcpCases.RunAsync(Check);
 await RunnerCases.RunAsync(Check);
+await RunnerPublicationCases.RunAsync(Check);
 var nativeArgs = new[] { "--database", "/synthetic/db", "--copilot", "/synthetic/copilot", "--session", Guid.NewGuid().ToString("D"),
     "--project", "synthetic", "--workspace", "/synthetic/workspace", "--broker", "http://127.0.0.1:1/mcp",
     "--token-env", "APPROVED_SESSION_CREDENTIAL", "--prompt", "synthetic" };

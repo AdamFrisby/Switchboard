@@ -139,7 +139,7 @@ public sealed partial class QueueStore
             string sha; long bytes;
             using (var file = new FileStream(staging, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             { file.Flush(flushToDisk: true); bytes = file.Length; sha = Convert.ToHexString(SHA256.HashData(file)); }
-            RequireUnusedBackupPath(target); File.Move(staging, target, overwrite: false);
+            RequireUnusedBackupPath(target); NewFilePublication.Publish(staging, target);
             return new(target, recovery, sourceDigest, sha, bytes, at, sessions, messages, events);
         }
         catch (SwitchboardException) { throw; }

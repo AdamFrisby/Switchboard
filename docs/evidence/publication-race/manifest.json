@@ -1,0 +1,150 @@
+{
+  "failure-two-winners.log": {
+    "sha256": "833e82233670aecd05e355e06b6d75ecda556d3c2f14c1948a10fc62115d4636",
+    "bytes": 2762
+  },
+  "focused-publication.log": {
+    "sha256": "8610758bc72d261c57bffbec64b6c194cb815316c8b2d437487feb7834536b70",
+    "bytes": 3528
+  },
+  "focused-runner.log": {
+    "sha256": "0849e9069ee6b7786670233d3a5ac661c4f24105c7fd6c8c8958959fcc89b682",
+    "bytes": 925
+  },
+  "full-broker.log": {
+    "sha256": "a9a419af5b36506b91a37df9532c254445f8a47e5cfcc8e503ec8bd1ca253bd3",
+    "bytes": 54541
+  },
+  "full-standalone.log": {
+    "sha256": "c3f8e0a99488963c2aebb7245dfba6df45e3ea231edac5cb209cdd771acf9f1e",
+    "bytes": 18978
+  },
+  "build.log": {
+    "sha256": "f7034b9f421aa3098c7f678d03e9d035c79598851175230928b72c90b0c8f27b",
+    "bytes": 756
+  },
+  "repeated-backup-results.json": {
+    "sha256": "7ad66463b98485b2c83af06805293301cb567a95f08072784e580f3e0e17bfe1",
+    "bytes": 66
+  },
+  "repeat-00.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-01.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-02.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-03.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-04.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-05.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-06.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-07.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-08.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-09.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-10.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-11.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-12.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-13.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-14.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-15.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-16.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-17.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-18.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-19.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-20.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-21.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-22.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-23.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-24.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-25.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-26.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-27.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-28.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  },
+  "repeat-29.log": {
+    "sha256": "de1e348345f63ef9c2b2f23ade3d241af02ac6d90b3844ba0e92fce43cee67cb",
+    "bytes": 2543
+  }
+}

@@ -82,7 +82,9 @@ internal static class BackupCases
             try { var value = queue.CreateBackup(concurrent); lock (results) results.Add(value); }
             catch (SwitchboardException error) when (error.Code is "backup_destination_exists" or "backup_failed") { Interlocked.Increment(ref refused); }
         })));
-        Check(results.Count == 1 && refused == 1 && results[0].Sha256 == Hash(concurrent), "concurrent publishers have one winner without overwrite");
+        var matching = results.Count == 1 && results[0].Sha256 == Hash(concurrent);
+        Check(results.Count == 1 && refused == 1 && matching,
+            $"concurrent publishers have one winner without overwrite (successful={results.Count}; refused={refused}; sole_hash_matches={matching})");
         var damagedPath = Path.Combine(directory, "damaged.db"); var damaged = new QueueStore(damagedPath, clock);
         using (var raw = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = damagedPath, ForeignKeys = false }.ToString()))
         { raw.Open(); Execute(raw, "INSERT INTO outbox(id,subscription_id,message_id,body,next_attempt) VALUES('invalid','missing','missing','{}',0)"); }

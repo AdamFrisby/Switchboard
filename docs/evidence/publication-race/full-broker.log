@@ -1,0 +1,716 @@
+PASS trusted credential resolves exact session
+PASS unknown credential denied
+PASS model cannot rebind existing identity
+PASS default-deny route
+PASS same harness different session has different rights
+PASS send dedupe stable identifier
+PASS same key changed payload rejected
+PASS dedupe survives restart
+PASS recipient leases durable message after restart
+PASS lease prevents concurrent processing claim
+PASS other session cannot acknowledge
+PASS ack requires current lease receipt
+PASS expired processing lease redelivers at least once
+PASS old lease fenced after redelivery
+PASS successful processing ack is idempotent
+PASS policy rechecked at delivery
+PASS explicit successor transfers only pending work
+PASS handover revokes predecessor credential
+PASS successor does not inherit routing grants
+PASS handover preserves original recipient audit identity
+PASS cross-project successor forbidden
+PASS revocation blocks outstanding messages
+PASS revocation checked again at processing ack
+PASS handover preserves attempt budget and dead-letters exhausted work
+PASS concurrent duplicate sends create exactly one queue row
+PASS concurrent readers acquire one processing lease
+PASS bounded inbox applies backpressure
+PASS server-derived hop limit prevents conversation loop
+PASS sender cannot claim another inbox as parent
+PASS poison messages stop after bounded processing retries
+PASS TTL prevents stale delivery
+PASS 70 sessions across 15 project bindings can send on explicit routes
+PASS portfolio scale has no implicit project or harness broadcast
+PASS new root conversations cannot bypass sender rate bound
+PASS retained record cap prevents unbounded storage growth
+PASS subscription identity idempotent
+PASS atomic outbox event carries IDs without message content
+PASS outbox retry survives restart with stable event ID
+PASS webhook receipt distinct from recipient processing
+PASS callback signing secret encrypted at rest
+PASS secret rotation retains bounded dual-signature window
+PASS 410 ends subscription without retry
+PASS routing revocation cancels queued webhook dispatch
+PASS old in-flight 410 cannot revoke a refreshed subscription
+PASS current-revision 410 still disables its subscription
+PASS additive migration preserves old subscriptions and durable outbox
+PASS old event lease cannot complete a reclaimed attempt after restart
+PASS current recovered event lease completes successfully
+PASS encrypted callback secret bound to subscription identity
+PASS Standard Webhooks exact bytes signature
+PASS SSRF blocked 127.0.0.1
+PASS SSRF blocked 10.0.0.1
+PASS SSRF blocked 169.254.169.254
+PASS SSRF blocked 192.168.1.1
+PASS SSRF blocked 100.64.0.1
+PASS SSRF blocked 198.18.0.1
+PASS SSRF blocked 192.0.2.1
+PASS SSRF blocked ::1
+PASS SSRF blocked ::ffff:127.0.0.1
+PASS SSRF blocked fc00::1
+PASS SSRF blocked fe80::1
+PASS SSRF blocked 2001:db8::1
+PASS SSRF blocked 2002:7f00:1::
+PASS SSRF blocked 3fff::1
+PASS public address classification
+PASS non-HTTPS callback denied
+PASS unapproved callback host denied
+PASS undersized webhook key rejected
+PASS operator: durable broker rejects ephemeral SQLite mode
+PASS operator: new Unix database starts with owner-only access
+PASS operator: atomic first bootstrap establishes explicit registry and route
+PASS operator: restart/bootstrap never regrants a denied route
+PASS operator: denial survives reopening registry
+PASS operator: operator session directory omits credentials and their hashes
+PASS operator: invalid bootstrap route fails
+PASS operator: failed bootstrap rolls back every session and grant
+PASS operator: shared credential cannot register multiple identities
+PASS operator: duplicate credential rollback leaves empty registry
+PASS operator: unknown bootstrap revocation fails closed
+PASS operator: invalid revocation rolls back new bootstrap bindings
+PASS operator: idempotent expired binding import does not reactivate sessions
+PASS operator: expired credential stays inactive after repeated registration
+PASS operator: dead-letter diagnostics hide content by default and report cumulative attempts
+PASS operator: body inspection is explicit
+PASS operator: diagnostics identify policy-held work
+PASS operator: operator requeue still enforces current route
+PASS operator: legacy migration preserves pre-upgrade delivery count
+PASS operator: explicit requeue resets only retry budget and preserves original expiry
+PASS operator: requeue creates a fresh wake-up while preserving logical message identity
+PASS operator: old wake-up completion cannot alter reissued event
+PASS operator: requeued message keeps idempotency key and cumulative delivery attempt
+PASS operator: processing status retains cumulative attempts across operator recovery
+PASS operator: processed work cannot be requeued
+PASS operator: operator cannot silently extend expired work
+PASS operator: operator recovery honors queue capacity
+PASS operator: status summarizes current sessions and durable queue states
+PASS operator: cursor reaches older dead letters even when occurrence times are tied
+PASS operator: exact lookup reaches any retained message ID
+PASS operator: invalid diagnostic cursor fails explicitly
+PASS operator: ambiguous exact-and-cursor inspection rejected
+PASS operator: CLI exposes a discoverable operator workflow
+PASS operator: diagnostic typo does not create an empty database
+PASS operator: CLI initializes storage without granting access
+PASS operator: CLI registers an operator-attested session from an existing environment credential
+PASS operator: registration output never prints credential or hash
+PASS operator: CLI also accepts an operator-provided credential hash
+PASS operator: CLI grants and lists an exact route
+PASS operator: CLI lists registered session metadata
+PASS operator: CLI rejects unknown inspection filters
+PASS operator: missing credential fails before a new grant
+PASS operator: CLI does not report a mistyped session as revoked
+PASS operator: CLI revocation and diagnostics complete the lifecycle
+PASS approval: ordinary worker has no management delegation
+PASS approval: manager principal comes from owner scope
+PASS approval: trusted registration request confers no connection authority
+PASS approval: manager reviews trusted binding and exact recipient
+PASS approval: approval display omits credentials and hashes
+PASS approval: worker cannot claim the manager's scope
+PASS approval: decision must bind the exact displayed fingerprint
+PASS approval: decision cannot substitute a policy revision
+PASS approval: scoped decision creates only the requested one-way route
+PASS approval: identical decision replay creates no new authority
+PASS approval: same harness and profile do not inherit another exact session's route
+PASS approval: approval never creates the reverse route
+PASS approval: managed authority caps the immutable message deadline
+PASS approval: restart retains the exact decision and route
+PASS approval: managed route preserves durable message dedupe
+PASS approval: ordinary messaging and lease ACK work after approval
+PASS approval: delegated revoke removes its own managed route
+PASS approval: replayed revoke does not grow the audit log
+PASS approval: revoked approval cannot be replayed into a grant
+PASS approval: cross-project request outside scope is hidden from the manager
+PASS approval: owner ceiling alone does not expand delegated manager recipient scope
+PASS approval: manager cannot approve new access to itself
+PASS approval: scope IDs cannot be broadened
+PASS approval: project/workspace labels cannot impersonate a trusted profile
+PASS approval: denial is durable and creates no route
+PASS approval: deny cannot be changed to approve through replay
+PASS approval: manager cannot grant access to another owner-pinned session of its own principal
+PASS approval: sibling principal requests are excluded from delegated management listing
+PASS approval: an owner policy change fences pending decisions
+PASS approval: manager scope is pinned to trusted profile revisions
+PASS approval: old session cannot be rebound to a changed profile revision
+PASS approval: new profile revision scope cannot disclose historical project/workspace request metadata
+PASS approval: revised manager scope can inspect only correctly rebound current work
+PASS approval: request ID cannot select new recipients
+PASS approval: normal manager close preserves already approved finite worker routes
+PASS approval: closed manager has no further management tool authority
+PASS approval: normal manager exit and restart never extend original authority deadline
+PASS approval: approved connection expires without the manager being online
+PASS approval: worker Close preserves accepted outgoing work under the original managed authority deadline
+PASS approval: worker closure cannot extend separately explicit route authority
+PASS approval: security revocation cancels derived routes and survives later normal exit/restart
+PASS approval: explicit authority revocation cancels accepted unprocessed work
+PASS approval: security revocation cancels derived routes and survives later normal exit/restart
+PASS approval: explicit authority revocation cancels accepted unprocessed work
+PASS approval: revocation follows admission provenance after owner route replacement and preserves independent messages
+PASS approval: manager revocation cannot remove separately owner-approved routing
+PASS approval: handover-before-request-revocation cancels only work admitted under the old approval
+PASS approval: handover-before-scope-revocation cancels only work admitted under the old approval
+PASS approval: handover-before-session-revocation cancels only work admitted under the old approval
+PASS approval: revocation fixture reaches a real bounded dead letter
+PASS approval: revocation cancels dead unprocessed work by admission provenance
+PASS approval: owner route cannot requeue a message admitted under a revoked approval
+PASS approval: pruning an expired scope cannot forget a still-active sibling's pinned principal
+PASS approval: owner ceiling removal invalidates dependent management scope and routes
+PASS approval: restoring a ceiling never resurrects revoked delegation
+PASS approval: concurrent exact approvals commit one route set
+PASS approval: approval/revocation write race cannot leave a route after revocation
+PASS approval: backward clock blocks management decisions
+PASS approval: delayed approval cannot renew requested absolute expiry
+PASS approval: manager cannot approve beyond its exact grant ceiling
+PASS approval: finite detail pruning retains decision audit and monotonic policy revision
+PASS approval: operator can discover current policy revision
+PASS approval: CLI creates a reviewable request without JSON or new credentials
+PASS approval: CLI owner decision binds displayed request fingerprint and policy revision
+PASS approval: operator audit explains who approved the exact request
+PASS approval: operator revocation completes the practical approval workflow
+PASS expired approvals do not hide actionable work on a bounded pending page
+PASS operator expiry classification preserves the reviewed proof and original deadline
+PASS late decision cannot turn expired work into a grant
+PASS expiry classification survives restart without renewing the request
+PASS retention: fixture includes an unprocessed dead letter
+PASS retention: default preview bounds selection without scrubbing data
+PASS retention: preview persists neither payload nor incidental expiry changes
+PASS retention: application scrubs only the bounded batch and keeps metadata rows
+PASS retention: maintenance reports logical bytes without claiming physical erasure
+PASS retention: remaining terminal payloads are scrubbed with exact UTF8 byte accounting
+PASS retention: repeated maintenance does not repeat payload work
+PASS retention: clock rollback cannot redeliver scrubbed terminal messages
+PASS retention: clock rollback cannot turn scrubbed expired work into a requeueable dead letter
+PASS retention: operator readback identifies scrubbed payload without losing message identity or status
+PASS retention: restart preserves the scrub marker and hides removed payload
+PASS retention: exact send replay still resolves the original receipt after body removal
+PASS retention: scrubbing cannot weaken immutable request fingerprint checks
+PASS retention: successful ACK replay remains idempotent after payload retention
+PASS retention: scrubbed parent metadata still enforces conversation budget
+PASS retention: recent live payloads remain available
+PASS retention: diagnostics distinguish source scrubbing from retained-record capacity
+PASS retention: payload maintenance never silently bypasses the retained-record cap
+PASS retention: expired dead work cannot be requeued after retention
+PASS retention: unexpired dead-letter payload remains recoverable
+PASS retention: retention does not damage explicit authorized requeue
+PASS retention: retention age is measured after original expiry rather than message creation
+PASS retention: additive migration preserves existing payloads without retroactive scrubbing
+PASS retention: scrubbing retains immutable admission approval and original recipient provenance
+PASS retention: handover cannot revive or move scrubbed terminal work
+PASS retention: later approval revocation cannot falsify a durable processed receipt after scrubbing
+PASS retention: zero retention is rejected
+PASS retention: oversized maintenance batch is rejected
+PASS retention: operator command previews unless apply is explicit
+PASS retention: storage diagnostics expose counts rather than source content
+PASS approval wake: operator status counts valid inbox and approval subscriptions separately
+PASS approval wake: revoked scope is excluded from active subscription count without hiding the valid inbox subscription
+PASS approval wake: restart cannot count retained revoked-scope configuration as active wake authority
+PASS approval wake: fresh explicitly delegated scope can count its own independently verified subscription
+PASS approval wake: profile invalidation removes approval wake authority from operator counts
+PASS approval wake: manager Close removes all of its active callbacks
+PASS approval wake: subscription seeds current pending work with only request/scope/session IDs
+PASS approval wake: notification creates no synthetic message or permission route
+PASS approval wake: restart retries immutable notification with stable event identity
+PASS approval wake: callback receipt never means approval
+PASS approval wake: duplicate subscription refresh does not replay a received wake
+PASS approval wake: trusted request and wake are committed in the same admission
+PASS approval wake: refresh between claim and send releases the stale-secret lease
+PASS approval wake: refresh retry preserves notification and attempt budget while using current secret
+PASS approval wake: late old-lease 410 cannot disable refreshed approval callback
+PASS approval wake: approve prevents stale claimed approval dispatch
+PASS approval wake: deny prevents stale claimed approval dispatch
+PASS approval wake: scope prevents stale claimed approval dispatch
+PASS approval wake: manager prevents stale claimed approval dispatch
+PASS approval wake: close prevents stale claimed approval dispatch
+PASS approval wake: profile prevents stale claimed approval dispatch
+PASS approval wake: policy prevents stale claimed approval dispatch
+PASS approval wake: sender prevents stale claimed approval dispatch
+PASS approval wake: recipient prevents stale claimed approval dispatch
+PASS approval wake: expiry prevents stale claimed approval dispatch
+PASS approval wake: cross-profile request cannot disclose even its ID through a manager wake
+PASS approval wake: same-principal sibling self-expansion is excluded from approval notifications
+PASS approval wake: outbox failure rolls back the complete request admission
+PASS approval wake: retry after failed atomic admission creates the one expected wake
+PASS approval wake: old mandatory-message schema migrates without replacing live inbox leases
+PASS approval wake: migrated inbox receipt and foreign keys remain valid
+PASS approval wake: original request retention also bounds its approval notifications and stale leases
+PASS approval wake: clock rollback pauses claim without cancelling pending wake or spending attempts
+PASS approval wake: final fence clock rollback preserves the same recoverable lease after time catches up
+PASS approval wake: bounded stale-event batch explicitly reports remaining work instead of causing an idle delay
+PASS approval wake: eligible approval behind stale backlog can dispatch on the next cooperative batch
+PASS approval wake: retained approval notification bound refuses admission without a partial request
+PASS conversation retention: preview skips a conversation larger than the row budget and selects a complete smaller one
+PASS conversation retention: preview does not delete data or persist incidental expiry
+PASS conversation retention: explicit apply frees retained capacity while preserving identity tombstones
+PASS conversation retention: bounded deletion never splits parent and child conversation records
+PASS conversation retention: bounded maintenance does not expire unselected conversations as a side effect
+PASS conversation retention: fresh authorized sessions can use reclaimed message capacity
+PASS conversation retention: second complete batch removes remaining retired messages without orphaned foreign keys
+PASS conversation retention: restart and repeated maintenance preserve current work and its live lease
+PASS conversation retention: retired sender credential remains rejected after message records are removed
+PASS conversation retention: old dedupe key cannot be accepted again by a closed sender
+PASS conversation retention: retained session tombstone prevents rebinding or renewal
+PASS conversation retention: retained credential hash cannot be reused for a new session
+PASS conversation retention: clock rollback cannot reactivate a pruned conversation's closed identity
+PASS conversation retention: successor handover cannot recover removed terminal messages
+PASS conversation retention: credential expiry alone never permits irreversible dedupe removal
+PASS conversation retention: clock recovery for an unclosed session still sees its original dedupe receipt
+PASS conversation retention: unclosed-session fingerprint conflict remains enforced
+PASS conversation retention: live recipient retains successful ACK evidence after sender closure
+PASS conversation retention: authorized processed ACK replay remains idempotent after maintenance
+PASS conversation retention: row retention begins after original expiry, not send time or session close
+PASS conversation retention: complete post-expiry horizon permits retired record removal
+PASS conversation retention: one live participant retains the entire expired conversation
+PASS conversation retention: active participant cannot reset conversation budget through maintenance
+PASS conversation retention: active successor recipient prevents removal despite closed original participants
+PASS conversation retention: retired successor permits removal after original deadline without restoring authority
+PASS conversation retention: dependent inbox outbox rows are removed atomically before their message rows
+PASS conversation retention: stale event completion cannot recreate pruned state
+PASS conversation retention: message deletion failure rolls back its already-attempted dependent outbox deletion
+PASS conversation retention: retry after storage recovery has one terminal result
+PASS conversation retention: zero record retention is refused
+PASS conversation retention: oversized compaction batch is refused
+PASS conversation retention: operator compaction requires an explicit apply flag
+PASS conversation retention: ten-thousand-conversation preview keeps a one-row selection and leaves data untouched
+INFO indexed retired-conversation preview: 10000 conversations in 57ms
+PASS conversation retention: oversized callback history cannot exceed the separate event-row write budget
+PASS conversation retention: concurrent close/reply/prune preserves whole live conversation or retires it without new authority: 0
+PASS conversation retention: concurrent close/reply/prune preserves whole live conversation or retires it without new authority: 1
+PASS conversation retention: concurrent close/reply/prune preserves whole live conversation or retires it without new authority: 2
+PASS 70-session fleet: trusted registration and pending requests create distinct identities without routes
+PASS 70-session fleet: ordinary workers cannot borrow their project's manager authority
+PASS 70-session fleet: 15 scoped MCP pages approve exactly 70 reviewed one-way session relationships
+PASS 70-session fleet: same harness in another project does not inherit routing
+PASS 70-session fleet: bounded parallel MCP sends retain seventy exact session identities and unique receipts
+PASS 70-session fleet: each recipient processes only its intended sourced message through MCP ACK
+PASS 70-session fleet: broker restart retains dedupe and earlier approvals after normal manager close
+PASS 70-session fleet: revocation cancels only the delegated project's routes and pending work across restart
+INFO synthetic fleet: 70 workers, 15 projects, 3 harness labels, 8 concurrent requests, 372 actual MCP tool calls in 1.7s; no production load/SLA claim
+PASS backup: fixture contains committed live WAL data before backup
+PASS backup: SQLite backup reports complete snapshot counts and a recovery requirement
+PASS backup: digest identifies the exact published standalone file
+PASS backup: read-only inspection recovers a completed result without activating snapshot authority
+PASS backup: caller-pinned digest mismatch fails closed
+PASS backup: live WAL data is not mistaken for a marked standalone snapshot
+PASS backup: published snapshot requires no sidecar files
+PASS backup: snapshot opens independently with valid standalone integrity
+PASS backup: committed WAL snapshot preserves processing and event leases
+PASS backup: backup-only marker has an explicit format version
+PASS backup: new Unix backup is owner-only
+PASS backup: result exposes counts and digest without credentials or payloads
+PASS backup: later live revocation remains effective
+PASS backup: broker refuses historical authority in a marked snapshot
+PASS backup: snapshot rejection does not mutate its bytes
+PASS backup: server rejects a snapshot before exposing an endpoint
+PASS backup: backup marker never contaminates the live source
+PASS backup: ordinary live restart retains current revocation
+PASS backup: existing file cannot be overwritten
+PASS backup: refused target remains unchanged
+PASS backup: live database or reserved sidecar is refused: 
+PASS backup: live database or reserved sidecar is refused: -wal
+PASS backup: live database or reserved sidecar is refused: -shm
+PASS backup: live database or reserved sidecar is refused: -journal
+PASS backup: orphaned destination sidecar prevents publication
+PASS backup: sidecar refusal creates no output and changes no existing file
+PASS backup: operator directory must already exist
+PASS backup: dangling symlink is never overwritten
+PASS backup: directory alias cannot disguise an absent live SQLite sidecar
+PASS backup: sidecar alias refusal preserves live namespace
+PASS backup: concurrent publishers have one winner without overwrite (successful=1; refused=1; sole_hash_matches=True)
+PASS backup: relationship corruption refuses snapshot publication
+PASS backup: failed/competing backups clean their own partial files
+PASS backup: operator returns a checked backup-only result
+PASS backup: backup-info verifies snapshot data without live-store construction
+PASS backup: fresh executable inspector initializes SQLite independently and verifies the stored digest
+PASS backup: ordinary operator startup also refuses snapshot activation
+PASS recovery: new checked artifact reports retained data and fresh-registration requirement
+PASS recovery: capture and recovery leave the selected snapshot bytes untouched
+PASS recovery: normal opening has no historical credentials or owner/managed routes
+PASS recovery: snapshot credential cannot authenticate: a
+PASS recovery: snapshot credential cannot authenticate: b
+PASS recovery: snapshot credential cannot authenticate: manager
+PASS recovery: profile and reusable connection authority is disabled
+PASS recovery: pending and approved decisions cannot silently regrant authority
+PASS recovery: pending, leased and dead work becomes inspection-only while completed records remain completed
+PASS recovery: immutable payload, fingerprint, provenance and original deadline survive for deliberate recovery decisions
+PASS recovery: both old lease domains are cleared
+PASS recovery: restored callbacks cannot dispatch even with the old encryption key
+PASS recovery: recovery is audit-bound to the captured digest without source content
+PASS recovery: old recipient cannot consume recovered work
+PASS recovery: old receipt cannot acknowledge against revoked identity
+PASS recovery: operator requeue cannot revive quarantined dead work
+PASS recovery: normal successor handover cannot rehabilitate revoked historical identity
+PASS recovery: owner route edit cannot make a restored sender valid
+PASS recovery: preserved credential tombstones deny known old tokens under fresh IDs
+PASS recovery: fresh identity receives none of the historical pending work
+PASS recovery: restart keeps quarantine terminal
+PASS recovery: clock rollback cannot reactivate snapshot authority
+PASS recovery: original live database retains its later revocation
+PASS recovery: new recovery output is owner-only on Unix
+PASS recovery: recovery output contains no source or credential material
+PASS recovery: previous-format empty snapshot acquires durable bootstrap fence
+PASS recovery: atomic bootstrap refuses an empty recovered registry across restart
+PASS recovery: server skips old policy file entirely after empty recovery
+PASS recovery: operator can recover a lost command result from durable count-free identity metadata
+PASS recovery: CLI refuses old-policy bootstrap before reading it
+PASS recovery: backup and second recovery preserve the empty-registry fence
+PASS recovery: wrong expected digest cannot publish recovery
+PASS recovery: saved digest is mandatory
+PASS recovery: existing recovered database is never overwritten
+PASS recovery: snapshot can never be its own recovery output
+PASS recovery: reserved SQLite sidecar cannot become recovery output
+PASS recovery: orphaned output sidecar fails closed
+PASS recovery: sidecar refusal changes nothing
+PASS recovery: invalid or unsupported snapshot is refused: unknown-table
+PASS recovery: failed recovery leaves source and final namespace unchanged: unknown-table
+PASS recovery: invalid or unsupported snapshot is refused: unknown-column
+PASS recovery: failed recovery leaves source and final namespace unchanged: unknown-column
+PASS recovery: invalid or unsupported snapshot is refused: trigger
+PASS recovery: failed recovery leaves source and final namespace unchanged: trigger
+PASS recovery: invalid or unsupported snapshot is refused: format
+PASS recovery: failed recovery leaves source and final namespace unchanged: format
+PASS recovery: invalid or unsupported snapshot is refused: relationships
+PASS recovery: failed recovery leaves source and final namespace unchanged: relationships
+PASS recovery: invalid or unsupported snapshot is refused: transaction-abort
+PASS recovery: failed recovery leaves source and final namespace unchanged: transaction-abort
+PASS recovery: concurrent recovery publication has one fully quarantined winner
+PASS recovery: success and failure clean only owned private staging files
+PASS recovery: fresh executable restore works from digest-pinned artifact without initializing it as live source
+PASS recovery: actual CLI output is independently readable and fully quarantined
+PASS worker admission: one command derives exact binding from trusted profile and creates pending request
+PASS worker admission: prepared credential authenticates its exact session with no implicit route
+PASS worker admission: runner can inspect pending approval without polling model tools
+PASS worker admission: exact preparation retry preserves receipt and creates no additional session or audit
+PASS worker admission: status must bind the saved exact fingerprint
+PASS worker admission: same session cannot substitute a credential on retry
+PASS worker admission: request sender cannot differ from the session being prepared
+PASS worker admission: pending preparation cannot send
+PASS worker admission: exact approved live route becomes ready
+PASS worker admission: preparation replay cannot duplicate an approved route
+PASS worker admission: normal manager Close and restart retain original bounded approval readiness
+PASS worker admission: delegation revocation removes launch readiness
+PASS worker admission: preparation retry never recreates a removed approved route
+PASS worker admission: independent owner replacement route is not falsely attributed to old approval proof
+PASS worker admission: unrelated policy revision does not undo an existing valid grant
+PASS worker admission: exact preparation retry after policy edit must reconcile through its saved status receipt
+PASS worker admission: failed preparation replay leaves the already-approved request intact for reconciliation
+PASS worker admission: stale preparation revision fails before partial registration
+PASS worker admission: stale request leaves no partial worker or request
+PASS worker admission: changed trusted workspace fences old worker readiness
+PASS worker admission: invalid preparation fails: missing-recipient
+PASS worker admission: single transaction leaves no registration, binding, request or audit residue: missing-recipient
+PASS worker admission: invalid preparation fails: missing-ceiling
+PASS worker admission: single transaction leaves no registration, binding, request or audit residue: missing-ceiling
+PASS worker admission: invalid preparation fails: long-route
+PASS worker admission: single transaction leaves no registration, binding, request or audit residue: long-route
+PASS worker admission: invalid preparation fails: long-session
+PASS worker admission: single transaction leaves no registration, binding, request or audit residue: long-session
+PASS worker admission: invalid preparation fails: invalid-hash
+PASS worker admission: single transaction leaves no registration, binding, request or audit residue: invalid-hash
+PASS worker admission: invalid preparation fails: wrong-request
+PASS worker admission: single transaction leaves no registration, binding, request or audit residue: wrong-request
+PASS worker admission: status cannot renew the original approval deadline
+PASS worker admission: expired request cannot be renewed through exact preparation replay
+PASS worker admission: security-revoked worker is never launch-ready
+PASS worker admission: preparation cannot rehabilitate a revoked session
+PASS worker admission: concurrent exact preparations commit one session and one request
+PASS worker admission: atomic worker preparation wakes its scoped manager through the existing approval outbox
+PASS worker admission: exact preparation retry never duplicates or resets an already leased approval wake
+PASS worker admission: CLI prepares worker without hand JSON or repeated project/workspace fields
+PASS worker admission: preparation receipt exposes neither credential nor hash
+PASS worker admission: CLI distinguishes successful pending inspection from launch readiness
+PASS worker admission: CLI completes the exact request-to-approval workflow
+PASS HTTPS approval wake: actual TLS name mismatch or redirect cannot verify callback
+PASS HTTPS approval wake: actual TLS name mismatch or redirect cannot verify callback
+PASS HTTPS approval wake: failed TLS and redirect release no valid callback request
+PASS HTTPS approval wake: actual signed HTTPS challenge verifies before subscription becomes usable
+PASS HTTPS approval wake: 503 retries on real HTTP; accepted callback can precede durable broker completion
+PASS HTTPS approval wake: callback acknowledgement creates no approval or route
+PASS HTTPS approval wake: interrupted completion retains recoverable lease across broker shutdown
+Waiting for the real 30-second event lease after synthetic accepted-before-completion interruption
+PASS HTTPS approval wake: restart redelivers exact stable event/body with a fresh verified signature
+PASS HTTPS approval wake: durable synthetic callback receipt deduplicates acceptance across three transport attempts
+PASS HTTPS approval wake: stale pre-restart completion cannot overwrite current receipt
+PASS HTTPS approval wake: wire wake contains only scoped IDs, never request or message source
+PASS HTTPS approval wake: woken synthetic manager reads the current exact request over authenticated MCP
+PASS HTTPS approval wake: only the explicit current scoped MCP decision creates the requested route
+PASS HTTPS approval wake: duplicate manager decision does not duplicate authority
+PASS HTTPS approval wake: revoked scope cancels queued wake and routes after restart before any further HTTP delivery
+warn: ModelContextProtocol.Server.McpServer[975074943]
+      Server (Switchboard 0.1.0), Client (synthetic-https-manager 1) method 'events/subscribe' request handler failed in 6.8304ms.
+      ModelContextProtocol.McpProtocolException: No active owner-issued management scope for this authenticated session
+         at Switchboard.SwitchboardApp.<>c__DisplayClass0_3.<<Build>b__13>d.MoveNext() in /workspace/shared/switchboard-recovered/src/Switchboard/Program.cs:line 84
+      --- End of stack trace from previous location ---
+         at ModelContextProtocol.McpSessionHandler.HandleRequestAsync(JsonRpcRequest request, CancellationToken cancellationToken)
+         at ModelContextProtocol.McpSessionHandler.HandleMessageCoreAsync(JsonRpcMessage message, CancellationToken cancellationToken)
+PASS HTTPS approval wake: scope revoked during actual verification round-trip cannot create its requested subscription
+PASS expired session retirement: preview changes no bytes and selects only expired still-open identity beyond grace
+PASS expired session retirement: preview writes neither audit nor authority clock state
+PASS expired session retirement: apply makes selected expiry terminal without removing identity
+PASS expired session retirement: normal Close and active identities remain unchanged
+PASS expired session retirement: repeated apply is inert
+PASS expired session retirement: clock rollback cannot reactivate retired credential
+PASS expired session retirement: exact registration retry cannot undo retirement
+PASS expired session retirement: retained hash blocks old credential under a new ID
+PASS expired session retirement: credential expiry alone does not permit removal of conversation history
+PASS expired session retirement: explicit safe retirement unblocks bounded conversation capacity reclamation
+PASS expired session retirement: capacity reclamation retains both irreversible identity tombstones
+PASS expired session retirement: unexpired recoverable inbox prevents irreversible retirement
+PASS expired session retirement: protected expired predecessor still supports explicit eligible inbox handover
+PASS expired session retirement: preview never globally expires even already-overdue pending work
+PASS expired session retirement: apply changes no message, payload or unrelated expiry state
+PASS expired session retirement: manager preview protects derived work without audit or clock writes
+PASS expired session retirement: owner route replacement cannot hide original manager-derived work or permit retirement to cancel it
+PASS expired session retirement: terminalized derived work permits bounded retirement of expired manager authority
+PASS expired session retirement: oversized authority footprint is reported and left for explicit operator work
+PASS expired session retirement: bounded blocked prefix returns a stable pagination cursor
+PASS expired session retirement: later eligible work is not hidden by the first scan window
+PASS expired session retirement: unknown cursor fails closed
+PASS expired session retirement: oversized legacy work cannot silently truncate the protection scan
+PASS expired session retirement: inspection-capacity failure changes no identity
+PASS expired session retirement: failed apply rolls back authority and audit together
+PASS expired session retirement: retry after storage repair retires once
+PASS expired session retirement: handover/retirement race cannot restore old authority or retire the successor: 0
+PASS expired session retirement: handover/retirement race cannot restore old authority or retire the successor: 1
+PASS expired session retirement: handover/retirement race cannot restore old authority or retire the successor: 2
+PASS expired session retirement: handover/retirement race cannot restore old authority or retire the successor: 3
+PASS expired session retirement: CLI defaults to non-mutating preview
+PASS expired session retirement: explicit CLI apply returns terminal result
+PASS deadline: omitted absolute deadline preserves exact legacy request serialization
+PASS deadline: pre-upgrade retained fingerprint accepts omitted or explicit null after restart
+PASS deadline: absolute deadline clamps the relative TTL
+PASS deadline: relative TTL still caps a later absolute deadline
+PASS deadline: delayed first send cannot extend a durable producer deadline
+PASS deadline: changing the deadline under a reused key conflicts
+PASS deadline: accepted duplicate receipt remains recoverable after its deadline and restart
+PASS deadline: expired absolute deadline prevents later inbox delivery
+PASS deadline: a never-accepted prepared send fails after its deadline
+PASS deadline: late first send creates no retained message or dedupe record
+PASS deadline: nonpositive absolute timestamps are invalid
+PASS deadline: expired duplicate receipt still checks current authorization
+PASS verification signs exact body bytes and subscription identity
+PASS verification request contains protocol challenge
+PASS matching signed callback challenge activates verification
+PASS mismatched challenge rejected
+PASS malformed callback response rejected
+PASS oversized callback response rejected
+PASS non-object callback JSON rejected as challenge failure
+PASS redirect response cannot verify callback
+PASS callback logic does not follow redirect responses
+PASS callback connection failure is categorized
+PASS callback timeout is categorized
+PASS empty callback response rejected
+PASS empty response test exercised HTTP path
+PASS delivery includes independently verified current and rotation signatures
+PASS delivery includes independently verified current and rotation signatures
+PASS delivery retries preserve exact body and event ID with fresh signatures
+PASS HTTP delivery classification 408
+PASS HTTP delivery classification 429
+PASS HTTP delivery classification 500
+PASS HTTP delivery classification 410
+PASS HTTP delivery classification 413
+PASS HTTP delivery classification 400
+PASS HTTP delivery classification 302
+PASS delivery connection failure retries
+PASS oversized event rejected before network path
+PASS worker cancellation propagates so its durable lease remains recoverable
+PASS official C# SDK discovers messaging and explicitly scoped manager tools
+PASS official C# SDK round-trip preserves authenticated session binding
+PASS HTTP missing authentication denied
+PASS MCP2 discovery advertises event support
+PASS official MCP SDK legacy initialization
+PASS MCP exposes five messaging and four scoped management tools without raw operator tools
+PASS actual MCP caller cannot invent management authority
+PASS actual MCP manager receives the exact trusted request fingerprint
+PASS actual MCP manager approves inside its owner-issued scope
+PASS wire-approved exact worker route carries a durable message
+PASS wire revocation cancels derived work while preserving independent owner routing
+PASS MCP optional absolute deadline rejects a late first acceptance
+PASS MCP authenticated tool invokes durable queue
+PASS session info discovers own identity and only explicitly allowed recipients
+PASS concurrent HTTP calls keep authenticated session identities isolated
+PASS browser-origin request denied even with a valid session credential
+PASS unapproved HTTP Host rejected by default host filtering
+warn: ModelContextProtocol.Server.McpServer[975074943]
+      Server (Switchboard 0.1.0) method 'events/subscribe' request handler failed in 0.1388ms.
+      ModelContextProtocol.McpProtocolException: Cannot subscribe for another session
+         at Switchboard.SwitchboardApp.<>c__DisplayClass0_3.<<Build>b__13>d.MoveNext() in /workspace/shared/switchboard-recovered/src/Switchboard/Program.cs:line 84
+      --- End of stack trace from previous location ---
+         at ModelContextProtocol.McpSessionHandler.HandleRequestAsync(JsonRpcRequest request, CancellationToken cancellationToken)
+         at ModelContextProtocol.McpSessionHandler.HandleMessageCoreAsync(JsonRpcMessage message, CancellationToken cancellationToken)
+PASS event ownership checked before callback verification
+PASS MCP Events subscription verifies callback before persistence
+PASS MCP Events unsubscribe succeeds without signing secret
+PASS MCP2 per-request metadata includes the same scoped manager catalog
+PASS MCP2 event custom handler accepts per-request metadata
+PASS SDK rejects MCP2 header/body protocol mismatch on Events
+warn: ModelContextProtocol.Server.McpServer[975074943]
+      Server (Switchboard 0.1.0), Client (synthetic-spec 1) method 'events/subscribe' request handler failed in 0.099ms.
+      ModelContextProtocol.McpProtocolException: Synthetic mismatch
+         at Switchboard.SwitchboardApp.<>c__DisplayClass0_3.<<Build>b__13>d.MoveNext() in /workspace/shared/switchboard-recovered/src/Switchboard/Program.cs:line 84
+      --- End of stack trace from previous location ---
+         at ModelContextProtocol.McpSessionHandler.HandleRequestAsync(JsonRpcRequest request, CancellationToken cancellationToken)
+         at ModelContextProtocol.McpSessionHandler.HandleMessageCoreAsync(JsonRpcMessage message, CancellationToken cancellationToken)
+PASS SDK preserves categorized callback verification error
+PASS MCP2 approval event discovery is available only to a currently delegated manager
+warn: ModelContextProtocol.Server.McpServer[975074943]
+      Server (Switchboard 0.1.0), Client (synthetic-spec 1) method 'events/subscribe' request handler failed in 0.6041ms.
+      ModelContextProtocol.McpProtocolException: No active owner-issued management scope for this authenticated session
+         at Switchboard.SwitchboardApp.<>c__DisplayClass0_3.<<Build>b__13>d.MoveNext() in /workspace/shared/switchboard-recovered/src/Switchboard/Program.cs:line 84
+      --- End of stack trace from previous location ---
+         at ModelContextProtocol.McpSessionHandler.HandleRequestAsync(JsonRpcRequest request, CancellationToken cancellationToken)
+         at ModelContextProtocol.McpSessionHandler.HandleMessageCoreAsync(JsonRpcMessage message, CancellationToken cancellationToken)
+PASS foreign manager scope cannot trigger callback verification
+PASS actual MCP2 manager subscription caps requested TTL at owner-issued scope expiry
+PASS actual scoped subscription creates the manager's durable ID-only approval wake
+PASS delegation revocation fences a previously claimed actual MCP approval wake
+PASS former manager can idempotently stop its exact subscription after scope revocation
+PASS legacy session schema migrates atomically and closed state survives reopen
+PASS expired active sender's accepted outgoing work is unavailable before closure
+PASS normal Close cannot restore an already expired sender's outgoing authority
+PASS rejected late closure leaves expired authority unchanged
+PASS explicit expired-predecessor handover can recover only eligible incoming work
+PASS expired predecessor's inbox is recoverable by a same-binding successor
+PASS late inbox-only close stays ineligible for outgoing delivery across retry and restart
+PASS operator route grant cannot revive a late-closed sender
+PASS inbox-only expired handover cannot revive queued outgoing Events callbacks
+PASS migration never invents historical authorization for an unproven closed row
+PASS normal close is irreversible and idempotent
+PASS closed credential cannot authenticate
+PASS already authenticated in-flight sender cannot send after close
+PASS closed target cannot receive new accepted work
+PASS closed session cannot read its retained inbox
+PASS repeat Close after credential expiry cannot rewrite the pre-expiry authorization timestamp
+PASS accepted outgoing survives sender close, credential expiry and restart without changing provenance or deadline
+PASS repeating immutable registration cannot reopen a closed principal
+PASS close never extends the frozen absolute message deadline
+PASS current route denial still blocks closed-sender delivery
+PASS current route denial still blocks closed-sender processing acknowledgement
+PASS late normal close cannot rehabilitate explicit revocation
+PASS revoked predecessor cannot transfer queued authority to a successor
+PASS active predecessor handover transfers one live lease
+PASS handover closes rather than security-revokes predecessor
+PASS handover never copies successor routes
+PASS handover retains original recipient and fences predecessor lease
+PASS old closed recipient cannot acknowledge after handover
+PASS successor cannot use predecessor receipt
+PASS handover preserves predecessor accepted outgoing message
+PASS same successor handover retry is idempotent
+PASS overlapping successor cannot silently replace prior handover
+PASS handover winner survives restart
+PASS operator can recover the exact committed successor after restart
+PASS accepted-message Events remain dispatchable after sender close and credential expiry
+PASS closed recipient disables its callbacks
+PASS normal recipient close fences its outstanding lease without deleting pending inbox work
+PASS closed recipient cannot complete a former processing lease
+PASS operator overview distinguishes closed from active and revoked sessions
+PASS trusted operator CLI exposes explicit normal closure without a model-facing tool
+PASS send/close serializes as acceptance-before-close or denial: 0
+PASS close/revoke race never restores sender eligibility: 0
+PASS overlapping handovers commit one durable successor: 0
+PASS ack/recipient-close serializes with no live obsolete lease: 0
+PASS revoke/handover serializes: revocation-before-transfer denies, committed transfer keeps new recipient: 0
+PASS send/close serializes as acceptance-before-close or denial: 1
+PASS close/revoke race never restores sender eligibility: 1
+PASS overlapping handovers commit one durable successor: 1
+PASS ack/recipient-close serializes with no live obsolete lease: 1
+PASS revoke/handover serializes: revocation-before-transfer denies, committed transfer keeps new recipient: 1
+PASS send/close serializes as acceptance-before-close or denial: 2
+PASS close/revoke race never restores sender eligibility: 2
+PASS overlapping handovers commit one durable successor: 2
+PASS ack/recipient-close serializes with no live obsolete lease: 2
+PASS revoke/handover serializes: revocation-before-transfer denies, committed transfer keeps new recipient: 2
+PASS send/close serializes as acceptance-before-close or denial: 3
+PASS close/revoke race never restores sender eligibility: 3
+PASS overlapping handovers commit one durable successor: 3
+PASS ack/recipient-close serializes with no live obsolete lease: 3
+PASS revoke/handover serializes: revocation-before-transfer denies, committed transfer keeps new recipient: 3
+PASS send/close serializes as acceptance-before-close or denial: 4
+PASS close/revoke race never restores sender eligibility: 4
+PASS overlapping handovers commit one durable successor: 4
+PASS ack/recipient-close serializes with no live obsolete lease: 4
+PASS revoke/handover serializes: revocation-before-transfer denies, committed transfer keeps new recipient: 4
+PASS send/close serializes as acceptance-before-close or denial: 5
+PASS close/revoke race never restores sender eligibility: 5
+PASS overlapping handovers commit one durable successor: 5
+PASS ack/recipient-close serializes with no live obsolete lease: 5
+PASS revoke/handover serializes: revocation-before-transfer denies, committed transfer keeps new recipient: 5
+PASS send/close serializes as acceptance-before-close or denial: 6
+PASS close/revoke race never restores sender eligibility: 6
+PASS overlapping handovers commit one durable successor: 6
+PASS ack/recipient-close serializes with no live obsolete lease: 6
+PASS revoke/handover serializes: revocation-before-transfer denies, committed transfer keeps new recipient: 6
+PASS send/close serializes as acceptance-before-close or denial: 7
+PASS close/revoke race never restores sender eligibility: 7
+PASS overlapping handovers commit one durable successor: 7
+PASS ack/recipient-close serializes with no live obsolete lease: 7
+PASS revoke/handover serializes: revocation-before-transfer denies, committed transfer keeps new recipient: 7
+PASS containment audit: concurrent repeated session revocation records one terminal transition
+PASS containment audit: restarted and unknown no-op revokes do not consume audit headroom
+PASS containment audit: idempotence does not restore authority
+PASS containment audit: duplicate bootstrap revocation records one transition plus registration and bootstrap summary
+PASS containment audit: absent direct and managed route denial is an audited-state no-op
+PASS containment audit: first route denial persists once and retries cannot grant access
+PASS containment audit: closed recipient leaves separately tracked managed ownership to reconcile
+PASS containment audit: ownership-only route denial remains a real auditable change
+PASS containment audit: ownership-only denial replay is bounded
+PASS containment audit: stop cancels leased callback once and late completion remains fenced
+PASS containment audit: no-op optimization still checks current caller authority
+PASS containment audit: repeated missing ceiling denial neither consumes audit nor stales unrelated requests
+PASS containment audit: idempotent deny retains expected-policy revision fencing
+PASS containment audit: empty policy prune appends no audit record
+PASS containment audit: scope-only prune remains auditable even when zero request rows were removed
+PASS containment audit: scope-only prune replay consumes no further audit
+PASS containment audit: security revocation after normal manager close still cancels derived work exactly once
+PASS atomic publication: pre-existing target is never replaced and loser keeps its own stage
+PASS atomic publication: dangling destination is not overwritten or followed
+PASS atomic publication: cross-directory publication fails before touching target
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 0
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 1
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 2
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 3
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 4
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 5
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 6
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 7
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 8
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 9
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 10
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 11
+PASS atomic publication: independent processes report one publisher and seven no-clobber refusals
+PASS atomic publication: independent-process winner bytes remain exact after all competing exits
+PASS atomic publication: administrative races use genuinely different source snapshots
+PASS atomic publication: actual backup processes have exactly one publisher
+PASS atomic publication: actual backup loser reports a publication refusal
+PASS atomic publication: actual backup loser reports a publication refusal
+PASS atomic publication: actual backup loser reports a publication refusal
+PASS atomic publication: actual backup loser reports a publication refusal
+PASS atomic publication: actual backup loser reports a publication refusal
+PASS atomic publication: actual backup loser reports a publication refusal
+PASS atomic publication: actual backup loser reports a publication refusal
+PASS atomic publication: actual backup winner's digest still identifies the final file
+PASS atomic publication: concurrently published backup keeps its activation fence
+PASS atomic publication: actual backup refuses a pre-existing destination without changing its bytes
+PASS atomic publication: actual backup processes clean only their staging names
+PASS atomic publication: actual recovery processes have exactly one publisher
+PASS atomic publication: actual recovery loser reports a publication refusal
+PASS atomic publication: actual recovery loser reports a publication refusal
+PASS atomic publication: actual recovery loser reports a publication refusal
+PASS atomic publication: actual recovery loser reports a publication refusal
+PASS atomic publication: actual recovery loser reports a publication refusal
+PASS atomic publication: actual recovery loser reports a publication refusal
+PASS atomic publication: actual recovery loser reports a publication refusal
+PASS atomic publication: actual recovery winner's digest still identifies the final file
+PASS atomic publication: concurrently restored winner has no historical authority
+PASS atomic publication: actual recovery refuses a pre-existing destination without changing its bytes
+PASS atomic publication: actual recovery processes clean only their staging names
+
+683 executable specifications passed. Synthetic data: /workspace/shared/switchboard-recovered/artifacts/specs-459502471ade4f11a2055204b4517230

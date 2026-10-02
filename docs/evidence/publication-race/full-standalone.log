@@ -1,0 +1,254 @@
+PASS credentialed broker transport disables proxies, redirects and cookies explicitly
+PASS literal IPv4/IPv6 loopback HTTP and HTTPS endpoints are accepted
+PASS plain HTTP requires a literal loopback address: localhost
+PASS plain HTTP requires a literal loopback address: 127.0.0.1.example
+PASS plain HTTP requires a literal loopback address: 192.0.2.1
+PASS equivalent trailing directory separators normalize without changing the trusted workspace
+PASS workspace case comparison follows the native platform, case-insensitive only on Windows
+PASS different and relative reported workspaces remain denied
+PASS catalog permits optional own-session discovery but never operator tools
+PASS catalog also supports the existing four messaging tools
+PASS canonical experimental DynamicToolSpec function shape
+PASS app-server initialization opts into experimental API explicitly
+PASS start sketch uses trusted launch workspace and has no credential
+PASS callbacks before host binding fail closed
+PASS uncorrelated thread response cannot bind
+PASS a fork cannot borrow fresh-start registration
+PASS session-tree root without exact host thread ID cannot bind
+PASS host workspace mismatch cannot replace trusted launch binding
+PASS missing host cwd prevents activation
+PASS null host cwd prevents activation
+PASS non-string host cwd prevents activation
+PASS invalid workspace evidence leaves dispatcher unbound
+PASS binding accepts an equivalent host path without adopting it as new provenance
+PASS runtime binding cannot silently switch to replacement thread
+PASS valid callback returns official response contentItems and echoes request ID
+PASS duplicate callback fails closed without replaying previously authorized data
+PASS duplicate callback never re-leases an inbox or repeats a broker request
+PASS changed payload under a callback ID is denied
+PASS stale or foreign runtime generation denied
+PASS shared thread.sessionId does not authenticate a callback
+PASS forked thread cannot borrow parent identity
+PASS unknown thread denied before broker dispatch
+PASS operator tool denied even if advertised by broker
+PASS model-supplied sender cannot change authenticated identity
+PASS absolute deadline cannot silently downgrade through a legacy broker schema
+PASS unexpected dynamic-tool namespace denied
+PASS duplicate attribution fields fail closed
+PASS all unauthorized callbacks made zero broker requests
+PASS approval requests are unsupported, never silently approved
+PASS ambiguous broker failure does not leak exception details or claim success
+PASS ambiguous callback is not automatically retried
+PASS closed runtime cannot dispatch
+PASS same thread ID on replacement runtime does not inherit old generation
+PASS missing required broker tool fails setup
+PASS catalog cannot introduce model-callable sender argument
+PASS loopback broker enforces default-deny routes through bridge
+PASS exact sender bridge sends through actual MCP2 broker
+PASS new callback with stable dedupe key preserves broker message identity
+PASS two concurrent exact threads sharing session tree cannot borrow sender credentials
+PASS reverse route is not inferred from shared project or successful send
+PASS recipient reads actual leased inbox under its own credential
+PASS recipient explicitly acknowledges current lease
+PASS sender sees processed status through actual MCP2
+PASS route revocation is checked on subsequent broker operation
+PASS broker credential revocation is enforced after binding
+PASS every loopback request has official MCP2 metadata and matching method/name headers
+PASS credentialed MCP redirect fails closed
+PASS no redirected request can receive broker bearer
+PASS MCP response ID mismatch is rejected
+PASS operator-only registration starts with no grants
+PASS operator helper registers immutable trusted provenance without printing credential
+PASS runtime cleanup revokes owned session and closes dispatcher
+PASS failed catalog startup reports failure
+PASS startup failure revokes newly registered session
+PASS database revocation failure is exposed distinctly
+PASS startup cleanup exposes an unconfirmed revocation distinctly
+PASS failed startup closes local transport even when revocation fails
+PASS local closure is separate from unconfirmed registry revocation
+PASS failed database revocation still closes local callback dispatch
+PASS failed startup revocation is retryable after database recovery
+PASS disposal retries revocation after the recoverable database fault clears
+PASS confirmed revocation disposal is idempotent
+PASS management opt-in without an owner-issued scope fails before session ownership
+PASS missing manager authority does not revoke an unadopted worker
+PASS native mode requires canonical UUID instead of a resumable session name
+PASS native UUID spelling is canonical and exact
+PASS native broker rejects DNS loopback aliases
+PASS native first mode rejects remote broker URLs
+PASS native cleanup cannot target an unrelated MCP-like path
+PASS authenticated MCP preflight exposes a public per-process instance correlation nonce
+PASS a 401 from another broker instance cannot confirm prior-instance cleanup
+PASS provider key command and arbitrary environment passthrough are rejected
+PASS inherited GitHub credentials cannot enter native provider options
+PASS native runtime has a strict upper bound
+PASS bearer cannot enter prompt argv
+PASS native options do not stringify or JSON-serialize broker or provider secrets
+PASS credential-to-UUID mismatch is rejected before ownership
+PASS native project mismatch rejected before ownership
+PASS native workspace mismatch rejected before ownership
+PASS native launcher cannot adopt another harness principal
+PASS native principal requires finite short registry expiry
+PASS failed binding validation never revokes an unrelated or unaccepted session
+PASS normal fake native child exit closes its exact owned principal
+PASS native output is relayed and anonymous inherited MCP descriptor is readable by the child
+PASS fixed fresh native argv exposes exactly five Switchboard tools
+PASS native isolated state is removed after the child exits
+PASS a native principal cannot silently launch another session generation
+PASS owner-issued delegation does not silently expose manager tools without launcher opt-in
+PASS actual MCP management schemas and complete scope records match trusted local registration
+PASS ordinary and exact-thread catalogs never promote manager tools automatically
+PASS native management fails closed when required tool is missing: switchboard_management_scopes
+PASS native management fails closed when required tool is missing: switchboard_approval_requests
+PASS native management fails closed when required tool is missing: switchboard_decide_connection
+PASS native management fails closed when required tool is missing: switchboard_revoke_connection
+PASS duplicate manager tool advertisements are rejected
+PASS incompatible manager authority fields, types or required inputs fail preflight
+PASS incompatible manager authority fields, types or required inputs fail preflight
+PASS incompatible manager authority fields, types or required inputs fail preflight
+PASS incompatible manager authority fields, types or required inputs fail preflight
+PASS revoked or expired local scopes cannot use cached remote authority
+PASS manager preflight binds the exact authenticated session
+PASS same scope ID with another owner-pinned principal is rejected
+PASS remote scope cannot differ in its finite deadline
+PASS unknown remote scope authority is rejected instead of normalized away
+PASS broker scope errors cannot count as approved delegation
+PASS duplicate scope properties fail native management preflight
+PASS generic bridge client keeps its five-tool boundary despite native manager opt-in support
+PASS explicit native manager exposes nine tools and approves one frozen request through actual MCP
+PASS normal manager exit preserves its previously approved exact route
+PASS later owner revocation of closed manager delegation cancels its derived route
+PASS delegation revoked between adoption and preflight blocks management launch
+PASS failed manager preflight revokes the adopted exact session before the child starts
+PASS pending request cannot adopt a session or start native inference
+PASS pending rejection retains the unadopted preparation for later review
+PASS approval admission compares exact owner receipt with actual authenticated MCP recipients
+PASS native approval proof cannot substitute another request fingerprint
+PASS missing, duplicate, altered or broadened remote recipient metadata fails approval admission
+PASS missing, duplicate, altered or broadened remote recipient metadata fails approval admission
+PASS missing, duplicate, altered or broadened remote recipient metadata fails approval admission
+PASS missing, duplicate, altered or broadened remote recipient metadata fails approval admission
+PASS missing, duplicate, altered or broadened remote recipient metadata fails approval admission
+PASS missing, duplicate, altered or broadened remote recipient metadata fails approval admission
+PASS broker error cannot prove approved recipients
+PASS duplicate JSON fields cannot replace native approval metadata
+PASS another session cannot borrow the reviewed request
+PASS prepared and approved fake native worker sends through actual MCP then closes normally
+PASS approved work remains deliverable after native exit under the original route deadline
+PASS revocation during authenticated preparation is rechecked before credential release
+PASS failed post-adoption approval preflight revokes without starting the child
+PASS approval-gated launch requires the complete exact initial recipient set
+PASS expiry between adoption and startup cannot begin a native invocation
+PASS late startup performs conservative cleanup without starting the child
+PASS native runtime is capped by the original approval deadline, not only credential expiry
+PASS expired approval stops the fake child and conservatively revokes its owned principal
+PASS native redaction covers broker and provider secrets split across stdout and stderr writes
+PASS real MCP session profile must match the locally approved binding
+PASS remote binding mismatch revokes accepted principal before native child launch
+PASS pre-close broker capability cannot silently launch an async native session
+PASS unsupported lifecycle fails before child receives the session credential
+PASS missing native executable fails safely
+PASS native process start failure revokes its accepted binding
+PASS unavailable broker cannot falsely confirm remote credential rejection
+PASS broker preflight failure revokes local principal and never launches a child
+PASS unavailable remote cleanup remains explicitly unconfirmed on retry
+PASS copied local database cannot falsely confirm live broker revocation
+PASS matching remote profile is not proof that local cleanup targeted the broker database
+PASS remote rejection confirms cleanup after operator fixes the correct database
+PASS native abnormal exit preserves child exit status and revokes
+PASS native child SIGKILL still triggers launcher-owned revocation
+PASS hung native child reaches bounded execution timeout
+PASS timeout independently kills the child and revokes
+PASS caller cancellation stops native child and revokes outside canceled token
+PASS concurrent disposal cancels child and serializes cleanup safely
+PASS already-canceled native invocation cannot bypass owned-session cleanup
+PASS repository executable hooks require a separate reviewed mode
+PASS workspace refusal revokes binding without modifying project configuration
+PASS native normal exit never hides unconfirmed registry closure
+PASS native local closure and broker revocation are distinct states
+PASS native closure can be retried after storage recovers
+PASS unstarted disposal proves current endpoint credential rejection without claiming pinned-instance history
+PASS native launcher never generated credentials, registered sessions or granted routes
+PASS local MCP command: help explains leasing and no automatic retry
+PASS local MCP command: info uses the existing read-only session tool
+PASS local MCP command: send uses a body file and forwards a frozen absolute deadline
+PASS local MCP command: read defaults to one leased item
+PASS local MCP command: status checks only caller-sent work
+PASS local MCP command: ack reads exactly the ID and receipt from a saved single-item inbox
+PASS local MCP command: invalid/ambiguous ack file fails before any MCP call
+PASS local MCP command: invalid/ambiguous ack file fails before any MCP call
+PASS local MCP command: invalid/ambiguous ack file fails before any MCP call
+PASS local MCP command: invalid/ambiguous ack file fails before any MCP call
+PASS local MCP command: unsupported endpoint, authority or option fails before transport
+PASS local MCP command: unsupported endpoint, authority or option fails before transport
+PASS local MCP command: unsupported endpoint, authority or option fails before transport
+PASS local MCP command: unsupported endpoint, authority or option fails before transport
+PASS local MCP command: unsupported endpoint, authority or option fails before transport
+PASS local MCP command: unsupported endpoint, authority or option fails before transport
+PASS local MCP command: unsupported endpoint, authority or option fails before transport
+PASS local MCP command: missing credential has actionable safe error
+PASS local MCP command: oversized file is rejected before transport
+PASS local MCP command: MCP tool error is nonzero JSON on stderr
+PASS local MCP command: JSON-decoded echoed credential and nested strings are redacted
+PASS local MCP command: transport failure is uncertain, sanitized and never retried
+PASS trusted runner: known npm loader is rejected before runner state or session preparation
+PASS trusted runner: wrapper rejection writes no runner state
+PASS trusted runner: native admission rejects direct or symlinked npm wrapper before adoption
+PASS trusted runner: native admission rejects direct or symlinked npm wrapper before adoption
+PASS trusted runner: configure freezes trusted profile and grants/registers nothing
+PASS trusted runner: identical configure and restart retain immutable configuration
+PASS trusted runner: existing config cannot silently change endpoint
+PASS trusted runner: state beneath worker workspace is denied
+PASS trusted runner: existing shared permissions are refused rather than changed
+PASS trusted runner: symlink state cannot substitute a different receipt store
+PASS trusted runner: prepare creates one exact pending request without route authority
+PASS trusted runner: config and intent/proof receipts retain neither credential nor its hash
+PASS trusted runner: restart preparation replay is exact and creates no second request
+PASS trusted runner: same receipt cannot renew its deadline
+PASS trusted runner: pending decision launches nothing
+PASS trusted runner: pending refusal does not consume a launch or revoke the unadopted registration
+PASS trusted runner: launch reuses exact native approval gate with manager tools disabled by default
+PASS trusted runner: admission is durable before native command can create a child
+PASS trusted runner: terminal native outcome survives reopening
+PASS trusted runner: completed run is never automatically repeated
+PASS trusted runner: duplicate launch adds no invocation and prompt is never persisted
+PASS trusted runner: another process view refuses a concurrent admitted launch
+PASS trusted runner: no outcome is reported as explicit uncertainty
+PASS trusted runner: cancellation records a bounded failure without inferring no side effects
+PASS trusted runner: failed or uncertain runs need a fresh approved session
+PASS trusted runner: lost proof leaves one committed request and its original write-ahead intent
+PASS trusted runner: restart status recovers exact committed proof even after an unrelated policy change
+PASS trusted runner: exact prepare retry verifies existing binding and never edits its old policy revision
+PASS trusted runner: existing preparation cannot substitute another credential
+PASS trusted runner: retained proof distinguishes missing broker record from never-prepared input
+PASS trusted runner: missing previously prepared record is never reconstructed as a new admission
+PASS trusted runner: orphan terminal outcome cannot be mistaken for never-launched work
+PASS trusted runner: mismatched saved proof cannot be silently replaced before launch
+PASS trusted runner: inconsistent outcome and proof both release no native invocation
+PASS trusted runner: changed trusted profile cannot silently retarget saved runner state
+PASS trusted runner: changed saved source/deadline cannot adopt a committed request
+PASS trusted runner: duplicate configuration fields fail closed
+PASS trusted runner: CLI configures from flags without hand-edited JSON
+PASS trusted runner: CLI prepares from an existing named credential without printing it
+PASS trusted runner: CLI status exposes finite readiness and launch state after restart
+PASS runner publication: independent configurations with different bytes have one durable winner
+PASS runner publication: losing process reports bounded busy/conflict without overwrite
+PASS runner publication: losing process reports bounded busy/conflict without overwrite
+PASS runner publication: losing process reports bounded busy/conflict without overwrite
+PASS runner publication: losing process reports bounded busy/conflict without overwrite
+PASS runner publication: losing process reports bounded busy/conflict without overwrite
+PASS runner publication: reopening returns the exact winning immutable configuration
+PASS runner publication: pre-existing different configuration survives a later process unchanged
+PASS runner publication: configuration races create no credential, worker or grant
+PASS runner publication: owned receipt stages are cleaned after publication or refusal
+PASS native CLI accepts an environment variable name without credential argv
+PASS native CLI manager exposure is an explicit boolean opt-in and defaults off
+PASS native CLI approval admission requires an explicit saved request and fingerprint
+PASS native CLI rejects unsupported provider identity overrides instead of silently falling back to a static key
+PASS native CLI refuses unsupported, repeated or unbounded argument: --resume
+PASS native CLI refuses unsupported, repeated or unbounded argument: --session
+PASS native CLI refuses unsupported, repeated or unbounded argument: --timeout-seconds
+PASS native CLI refuses unsupported, repeated or unbounded argument: --management-tools
+PASS native CLI refuses unsupported, repeated or unbounded argument: --approval-request
+PASS native CLI refuses unsupported, repeated or unbounded argument: --approval-fingerprint
+253 standalone assertions passed. Fake host and synthetic loopback only; no real Codex, model quota, production grants, or external callbacks.

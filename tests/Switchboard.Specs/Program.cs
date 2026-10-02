@@ -12,12 +12,25 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Switchboard;
 
+if (args is ["--publish-fixture", var stage, var destination, var gate])
+{
+    var until = DateTime.UtcNow.AddSeconds(20);
+    while (!File.Exists(gate)) { if (DateTime.UtcNow >= until) { Environment.ExitCode = 20; return; } await Task.Delay(10); }
+    try { NewFilePublication.Publish(stage, destination); Environment.ExitCode = 0; }
+    catch (IOException) { Environment.ExitCode = 17; }
+    finally { File.Delete(stage); }
+    return;
+}
 var root = Path.Combine(Environment.CurrentDirectory, "artifacts", "specs-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
 if (args is ["--sizing"]) { SizingAssessment.Run(root); return; }
 var passed = 0;
 void Check(bool condition, string label) { if (!condition) throw new Exception("FAIL: " + label); Console.WriteLine("PASS " + label); passed++; }
 void Denied(Action action, string code, string label) { try { action(); } catch (SwitchboardException e) when (e.Code == code) { Check(true, label); return; } throw new Exception("Expected " + code + ": " + label); }
+if (args is ["--publication-check"])
+{
+    await NewFilePublicationCases.RunAsync(root, Check); Console.WriteLine($"{passed} atomic publication checks passed"); return;
+}
 if (args is ["--backup-check"])
 {
     await BackupCases.RunAsync(Check, root); Console.WriteLine($"{passed} focused backup checks passed"); return;
@@ -387,6 +400,7 @@ Check(managerUnsubscribe.TryGetProperty("result", out _), "former manager can id
 await app.StopAsync();
 await ClosureCases.RunAsync(root, Check);
 await ContainmentAuditCases.RunAsync(root, Check);
+await NewFilePublicationCases.RunAsync(root, Check);
 Console.WriteLine($"\n{passed} executable specifications passed. Synthetic data: {root}");
 
 sealed class FakeClock(DateTimeOffset now) : TimeProvider

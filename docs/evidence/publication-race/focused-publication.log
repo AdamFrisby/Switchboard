@@ -1,0 +1,43 @@
+PASS atomic publication: pre-existing target is never replaced and loser keeps its own stage
+PASS atomic publication: dangling destination is not overwritten or followed
+PASS atomic publication: cross-directory publication fails before touching target
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 0
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 1
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 2
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 3
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 4
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 5
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 6
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 7
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 8
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 9
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 10
+PASS atomic publication: distinct-byte thread publishers have one preserved winner: 11
+PASS atomic publication: independent processes report one publisher and seven no-clobber refusals
+PASS atomic publication: independent-process winner bytes remain exact after all competing exits
+PASS atomic publication: administrative races use genuinely different source snapshots
+PASS atomic publication: actual backup processes have exactly one publisher
+PASS atomic publication: actual backup loser reports a publication refusal
+PASS atomic publication: actual backup loser reports a publication refusal
+PASS atomic publication: actual backup loser reports a publication refusal
+PASS atomic publication: actual backup loser reports a publication refusal
+PASS atomic publication: actual backup loser reports a publication refusal
+PASS atomic publication: actual backup loser reports a publication refusal
+PASS atomic publication: actual backup loser reports a publication refusal
+PASS atomic publication: actual backup winner's digest still identifies the final file
+PASS atomic publication: concurrently published backup keeps its activation fence
+PASS atomic publication: actual backup refuses a pre-existing destination without changing its bytes
+PASS atomic publication: actual backup processes clean only their staging names
+PASS atomic publication: actual recovery processes have exactly one publisher
+PASS atomic publication: actual recovery loser reports a publication refusal
+PASS atomic publication: actual recovery loser reports a publication refusal
+PASS atomic publication: actual recovery loser reports a publication refusal
+PASS atomic publication: actual recovery loser reports a publication refusal
+PASS atomic publication: actual recovery loser reports a publication refusal
+PASS atomic publication: actual recovery loser reports a publication refusal
+PASS atomic publication: actual recovery loser reports a publication refusal
+PASS atomic publication: actual recovery winner's digest still identifies the final file
+PASS atomic publication: concurrently restored winner has no historical authority
+PASS atomic publication: actual recovery refuses a pre-existing destination without changing its bytes
+PASS atomic publication: actual recovery processes clean only their staging names
+42 atomic publication checks passed

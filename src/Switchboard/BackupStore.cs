@@ -67,7 +67,7 @@ public sealed partial class QueueStore
             using (var file = new FileStream(staging, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             { file.Flush(flushToDisk: true); bytes = file.Length; sha = Convert.ToHexString(SHA256.HashData(file)); }
             RequireUnusedBackupPath(target);
-            File.Move(staging, target, overwrite: false);
+            NewFilePublication.Publish(staging, target);
             return new(target, bytes, sha, at, sessions, messages, events);
         }
         catch (SwitchboardException) { throw; }

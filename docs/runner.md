@@ -107,7 +107,9 @@ configuration/intent/proof and reconciles current broker state; it never starts 
 Preserve both the stable runner directory and database through a normal stopped-version upgrade.
 Quarantined backup recovery disables historical authority; old runner records do not bypass it.
 
-Writes use bounded JSON, flushed staging files and no-overwrite same-directory renames. This supports
+Writes use bounded JSON and flushed, closed staging files. Unix publication atomically creates a
+new hard-link name; Windows uses a same-directory no-replace move. Existing destinations are never
+replaced, and losing writers clean only their own private stages. This supports
 process interruption/restart; directory fsync and arbitrary power-loss rollback are not claimed.
 Malformed, duplicate or unknown JSON fields, changed immutable records and incompatible versions
 fail closed. A leftover `.stage-*` file is not a committed receipt or evidence a model ran. Do not

@@ -1,0 +1,38 @@
+PASS backup: fixture contains committed live WAL data before backup
+PASS backup: SQLite backup reports complete snapshot counts and a recovery requirement
+PASS backup: digest identifies the exact published standalone file
+PASS backup: read-only inspection recovers a completed result without activating snapshot authority
+PASS backup: caller-pinned digest mismatch fails closed
+PASS backup: live WAL data is not mistaken for a marked standalone snapshot
+PASS backup: published snapshot requires no sidecar files
+PASS backup: snapshot opens independently with valid standalone integrity
+PASS backup: committed WAL snapshot preserves processing and event leases
+PASS backup: backup-only marker has an explicit format version
+PASS backup: new Unix backup is owner-only
+PASS backup: result exposes counts and digest without credentials or payloads
+PASS backup: later live revocation remains effective
+PASS backup: broker refuses historical authority in a marked snapshot
+PASS backup: snapshot rejection does not mutate its bytes
+PASS backup: server rejects a snapshot before exposing an endpoint
+PASS backup: backup marker never contaminates the live source
+PASS backup: ordinary live restart retains current revocation
+PASS backup: existing file cannot be overwritten
+PASS backup: refused target remains unchanged
+PASS backup: live database or reserved sidecar is refused: 
+PASS backup: live database or reserved sidecar is refused: -wal
+PASS backup: live database or reserved sidecar is refused: -shm
+PASS backup: live database or reserved sidecar is refused: -journal
+PASS backup: orphaned destination sidecar prevents publication
+PASS backup: sidecar refusal creates no output and changes no existing file
+PASS backup: operator directory must already exist
+PASS backup: dangling symlink is never overwritten
+PASS backup: directory alias cannot disguise an absent live SQLite sidecar
+PASS backup: sidecar alias refusal preserves live namespace
+PASS backup: concurrent publishers have one winner without overwrite (successful=1; refused=1; sole_hash_matches=True)
+PASS backup: relationship corruption refuses snapshot publication
+PASS backup: failed/competing backups clean their own partial files
+PASS backup: operator returns a checked backup-only result
+PASS backup: backup-info verifies snapshot data without live-store construction
+PASS backup: fresh executable inspector initializes SQLite independently and verifies the stored digest
+PASS backup: ordinary operator startup also refuses snapshot activation
+37 focused backup checks passed

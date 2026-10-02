@@ -43,7 +43,7 @@ the exact captured bytes independently; it does not use this inspection as an au
 
 Normal completion cleans its own private staging files; a process kill or filesystem failure may
 leave a partial file for operator inspection. File contents are flushed before publication, but the
-parent directory entry is not explicitly fsynced. Sudden power-loss durability of the final rename
+parent directory entry is not explicitly fsynced. Sudden power-loss durability of the final directory entry
 has not been established. This does not claim physical erasure, offsite backup, disk-full recovery
 or a tested disaster-recovery service.
 
@@ -105,7 +105,7 @@ database and snapshot remain untouched. This command does not switch a running s
 If completion is uncertain, inspect the proposed output with `recovery-info` and normal operator status;
 the durable receipt identifies the source digest, recovery ID and time even after subsequent writes.
 do not overwrite it or blindly issue work again. Existing directory trust, Unix/Windows permissions,
-private partial-file cleanup and final-rename power-loss limits above apply to recovery as well.
+private partial-file cleanup and final-publication power-loss limits above apply to recovery as well.
 Policy revision saturation remains fail-closed; restoration does not reset a saturated revision or
 clock floor to manufacture new management authority. Retained data still consumes the normal row
 caps and is subject to the explicit retention commands. No physical erasure is claimed.
@@ -121,3 +121,19 @@ preservation, transaction-abort cleanup, competing publishers and fresh-process 
 
 The separate [stopped-version upgrade walkthrough](upgrade-recovery.md) runs actual old/current
 executables and verifies that live upgrade preserves authority while historical recovery disables it.
+
+## Concurrent new-target publication
+
+Backup, quarantined recovery and runner receipts use an atomic new-target primitive. On Linux/macOS,
+`link(2)` publishes the complete, closed staging inode or refuses an existing destination; no
+copy/rename fallback is used. The caller then cleans only its own staging name. A filesystem that
+cannot perform this operation fails closed. Windows retains same-directory no-replace move.
+
+The previous Unix implementation used `File.Move(overwrite:false)`. Its
+[.NET10.0.12 implementation](https://github.com/dotnet/runtime/blob/v10.0.12/src/libraries/System.Private.CoreLib/src/System/IO/FileSystem.Unix.cs#L193-L214)
+can check absence and then rename, leaving a race. A retained diagnostic reproduced two successful
+publishers for one target. Earlier passing runs did not establish the claimed no-overwrite guarantee.
+The corrected tests race different bytes through threads and independent processes, including actual
+backup, recovery and runner commands; they verify one winner, its exact final bytes, refusal of an
+existing target, and owned-stage cleanup. Runtime evidence is Linux; macOS/Windows remain unrun here.
+This correction does not add directory fsync, hostile-directory protection or power-loss guarantees.

@@ -1,0 +1,32 @@
+{
+  "syntheticOnly": true,
+  "runtime": ".NET10.0.12 on Linux",
+  "priorSourceHead": "3088899",
+  "priorBackupStoreSha256": "df56df7715cf81941a0784669a374e68437d631a717fec404483f01022d4fd31",
+  "failure": {
+    "scenario": "concurrent backup publishers for one new destination",
+    "successfulPublishers": 2,
+    "refusedPublishers": 0,
+    "reproducedAtZeroBasedRepeat": 4,
+    "diagnosticLog": "artifacts/backup-diagnostic-repeats/4.log"
+  },
+  "correction": "atomic POSIX link with no copy/rename fallback; owned-stage cleanup; Windows same-directory no-replace move",
+  "completed": {
+    "focusedPublicationChecks": 42,
+    "actualRunnerPublicationChecks": 10,
+    "fullBrokerSpecifications": 683,
+    "fullStandaloneAssertions": 253,
+    "repeatedBackupChecks": {
+      "repetitions": 30,
+      "checksPerRepetition": 37,
+      "allPassed": true
+    }
+  },
+  "limits": [
+    "runtime-tested on Linux only",
+    "directory fsync and power-loss durability not claimed",
+    "operator-owned immutable staging directory remains a trust boundary"
+  ],
+  "preservedEvidence": "evidence/publication-race/manifest.json",
+  "review": "Parent targeted static review found no blocker within documented immutable same-directory staging boundary; parent did not execute tests"
+}

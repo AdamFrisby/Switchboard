@@ -277,9 +277,14 @@ internal sealed class RunnerState
             using (var stream = new FileStream(stage, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write,
                 Share = FileShare.None, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite }))
             { stream.Write(bytes); stream.Flush(flushToDisk: true); }
-            File.Move(stage, path, overwrite: false);
+            NewFilePublication.Publish(stage, path);
         }
-        finally { if (File.Exists(stage)) File.Delete(stage); }
+        finally
+        {
+            try { File.Delete(stage); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            { /* A private stage may need cleanup; a successfully published receipt remains authoritative. */ }
+        }
     }
     private static T Read<T>(string path)
     {

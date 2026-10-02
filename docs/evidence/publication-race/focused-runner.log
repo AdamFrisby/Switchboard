@@ -1,0 +1,11 @@
+PASS runner publication: independent configurations with different bytes have one durable winner
+PASS runner publication: losing process reports bounded busy/conflict without overwrite
+PASS runner publication: losing process reports bounded busy/conflict without overwrite
+PASS runner publication: losing process reports bounded busy/conflict without overwrite
+PASS runner publication: losing process reports bounded busy/conflict without overwrite
+PASS runner publication: losing process reports bounded busy/conflict without overwrite
+PASS runner publication: reopening returns the exact winning immutable configuration
+PASS runner publication: pre-existing different configuration survives a later process unchanged
+PASS runner publication: configuration races create no credential, worker or grant
+PASS runner publication: owned receipt stages are cleaned after publication or refusal
+10 runner publication checks passed
