@@ -21,13 +21,15 @@ public sealed class NativeCopilotOptions
     public TimeSpan StartupTimeout { get; }
     public TimeSpan RunTimeout { get; }
     public bool EnableManagementTools { get; }
+    public NativeApprovalRequirement? ApprovalRequirement { get; }
     internal string Credential { get; }
     internal string Prompt { get; }
     internal IReadOnlyDictionary<string, string> ProviderEnvironment { get; }
 
     public NativeCopilotOptions(string executablePath, TrustedLaunch launch, string sessionId,
         string credential, Uri brokerEndpoint, string prompt, IReadOnlyDictionary<string, string> providerEnvironment,
-        TimeSpan? startupTimeout = null, TimeSpan? runTimeout = null, bool enableManagementTools = false)
+        TimeSpan? startupTimeout = null, TimeSpan? runTimeout = null, bool enableManagementTools = false,
+        NativeApprovalRequirement? approvalRequirement = null)
     {
         ArgumentNullException.ThrowIfNull(launch);
         ArgumentNullException.ThrowIfNull(providerEnvironment);
@@ -42,6 +44,10 @@ public sealed class NativeCopilotOptions
             throw Invalid("The broker must use exact /mcp on a literal loopback-IP HTTP endpoint without user info, query or fragment");
         if (string.IsNullOrWhiteSpace(prompt) || prompt.Length > 32768 || prompt.Contains('\0'))
             throw Invalid("A nonempty bounded prompt is required");
+        if (approvalRequirement is not null && (string.IsNullOrWhiteSpace(approvalRequirement.RequestId) ||
+            approvalRequirement.RequestId.Length > 160 || approvalRequirement.RequestId.Any(char.IsControl) ||
+            approvalRequirement.Fingerprint is null || approvalRequirement.Fingerprint.Length != 64 || !approvalRequirement.Fingerprint.All(Uri.IsHexDigit)))
+            throw Invalid("Approval admission requires the saved exact request ID and 64-character fingerprint");
         StartupTimeout = startupTimeout ?? TimeSpan.FromSeconds(30);
         RunTimeout = runTimeout ?? TimeSpan.FromMinutes(10);
         if (StartupTimeout < TimeSpan.FromSeconds(1) || StartupTimeout > TimeSpan.FromMinutes(1) ||
@@ -55,6 +61,7 @@ public sealed class NativeCopilotOptions
         ExecutablePath = Path.GetFullPath(executablePath);
         Launch = launch; SessionId = sessionId; Credential = credential; BrokerEndpoint = brokerEndpoint; Prompt = prompt;
         EnableManagementTools = enableManagementTools;
+        ApprovalRequirement = approvalRequirement;
     }
 
     private static readonly HashSet<string> ProviderKeys = new(StringComparer.Ordinal)
@@ -111,6 +118,7 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
     private readonly QueueStore _store;
     private readonly NativeCopilotOptions _options;
     private readonly SessionView _binding;
+    private readonly long? _approvalExpiresAt;
     private readonly string[] _toolNames;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
@@ -123,9 +131,9 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
     public bool RevocationConfirmed => Volatile.Read(ref _authorityEnded) && _terminalState == "revoked";
     public bool ClosureConfirmed => Volatile.Read(ref _authorityEnded) && _terminalState == "closed";
     public bool SameInstanceConfirmed => Volatile.Read(ref _authorityEnded) && _brokerInstance is not null;
-    private NativeCopilotLauncher(QueueStore store, NativeCopilotOptions options, SessionView binding)
+    private NativeCopilotLauncher(QueueStore store, NativeCopilotOptions options, SessionView binding, long? approvalExpiresAt)
     {
-        _store = store; _options = options; _binding = binding; _credential = options.Credential;
+        _store = store; _options = options; _binding = binding; _credential = options.Credential; _approvalExpiresAt = approvalExpiresAt;
         _toolNames = options.EnableManagementTools ? [.. ToolNames, .. NativeManagementPreflight.ToolNames] : ToolNames;
     }
 
@@ -152,7 +160,9 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
             throw BindingMismatch();
         if (options.EnableManagementTools)
             NativeManagementPreflight.RequireLocalScopes(store.ManagementScopes(options.SessionId), options.SessionId);
-        return new(store, options, session);
+        var approval = options.ApprovalRequirement is { } requirement
+            ? NativeApprovalPreflight.RequireLocal(store, requirement, options.SessionId) : null;
+        return new(store, options, session, approval?.ExpiresAt);
     }
     private static BridgeException BindingMismatch() => new("native_binding_mismatch", "The credential must match the approved UUID, native harness, project, workspace and bounded unexpired lifetime");
 
@@ -174,7 +184,9 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
             {
                 using (var startup = CancellationTokenSource.CreateLinkedTokenSource(linked.Token))
                 {
-                    startup.CancelAfter(_options.StartupTimeout);
+                    var startupRemaining = RemainingAuthority();
+                    if (startupRemaining <= TimeSpan.Zero) throw new BridgeException("native_session_expired", "The approved native execution lifetime has expired");
+                    startup.CancelAfter(startupRemaining < _options.StartupTimeout ? startupRemaining : _options.StartupTimeout);
                     try
                     {
                         ValidateWorkspace(_options.Launch.Workspace);
@@ -195,16 +207,20 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
                             if (broker.InstanceId != _brokerInstance || !broker.SupportsSessionClose)
                                 throw new BridgeException("broker_instance_changed", "Broker changed during authenticated management preflight");
                         }
-                        // Recheck the local verifier immediately before the trusted process receives the bearer.
-                        if (_store.Authenticate(_credential!) != SessionId) throw BindingMismatch();
-                        if (managementScopes is not null)
-                            NativeManagementPreflight.VerifyScopes(managementScopes, _store.ManagementScopes(SessionId), SessionId);
                         state = Directory.CreateTempSubdirectory("switchboard-native-").FullName;
                         if (OperatingSystem.IsLinux()) File.SetUnixFileMode(state, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
                         await File.WriteAllTextAsync(Path.Combine(state, "config.json"),
                             """{"disableAllHooks":true,"trustedFolders":[],"ide":{"autoConnect":false},"telemetry":{"enabled":false}}""", startup.Token);
                         using var pipe = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
                         var start = BuildStartInfo(state, pipe.GetClientHandleAsString());
+                        // Filesystem setup is complete. Recheck after all awaited preparation and
+                        // immediately before process launch/credential release. This is not a lease.
+                        if (_store.Authenticate(_credential!) != SessionId) throw BindingMismatch();
+                        if (managementScopes is not null)
+                            NativeManagementPreflight.VerifyScopes(managementScopes, _store.ManagementScopes(SessionId), SessionId);
+                        if (_options.ApprovalRequirement is { } approval)
+                            NativeApprovalPreflight.VerifyRemote(info, NativeApprovalPreflight.RequireLocal(_store, approval, SessionId));
+                        startup.Token.ThrowIfCancellationRequested();
                         child = new Process { StartInfo = start };
                         if (!child.Start()) throw new BridgeException("native_start_failed", "The approved native Copilot process did not start");
                         child.StandardInput.Close();
@@ -220,11 +236,11 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
                         Array.Clear(config);
                     }
                     catch (OperationCanceledException) when (!linked.IsCancellationRequested)
-                    { throw new BridgeException("native_startup_timeout", "Native startup exceeded its approved timeout"); }
+                    { throw new BridgeException("native_startup_timeout", "Native startup exceeded its timeout or original approved lifetime"); }
                 }
                 using var runtime = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
-                var remaining = DateTimeOffset.FromUnixTimeSeconds(_binding.ExpiresAt) - DateTimeOffset.UtcNow;
-                if (remaining <= TimeSpan.Zero) throw new BridgeException("native_session_expired", "The approved broker session has expired");
+                var remaining = RemainingAuthority();
+                if (remaining <= TimeSpan.Zero) throw new BridgeException("native_session_expired", "The approved native execution lifetime has expired");
                 runtime.CancelAfter(remaining < _options.RunTimeout ? remaining : _options.RunTimeout);
                 var secrets = _options.ProviderEnvironment.Where(p => NativeCopilotOptions.SecretProviderKey(p.Key)).Select(p => p.Value).Append(_credential!).ToArray();
                 var stdout = RelayAsync(child!.StandardOutput, output, secrets, runtime.Token);
@@ -292,6 +308,9 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         { throw BindingMismatch(); }
     }
+
+    private TimeSpan RemainingAuthority() =>
+        DateTimeOffset.FromUnixTimeSeconds(Math.Min(_binding.ExpiresAt, _approvalExpiresAt ?? long.MaxValue)) - DateTimeOffset.UtcNow;
 
     private ProcessStartInfo BuildStartInfo(string state, string descriptor)
     {

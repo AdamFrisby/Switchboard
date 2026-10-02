@@ -28,9 +28,12 @@ internal static class NativeCopilotCases
         });
         app.Urls.Add("http://127.0.0.1:0");
         var omitLifecycle = false;
+        Action? afterSessionInfo = null;
         app.Use(async (context, next) =>
         {
             if (omitLifecycle) context.Response.OnStarting(() => { context.Response.Headers.Remove("Switchboard-Session-Lifecycle"); return Task.CompletedTask; });
+            if (context.Request.Headers["Mcp-Name"] == "switchboard_session_info" && afterSessionInfo is not null)
+                context.Response.OnStarting(() => { var action = afterSessionInfo; afterSessionInfo = null; action?.Invoke(); return Task.CompletedTask; });
             await next();
         });
         await app.StartAsync();
@@ -52,10 +55,10 @@ internal static class NativeCopilotCases
             return (id, token);
         }
         NativeCopilotOptions Options((string Id, string Token) s, string mode = "normal", string? path = null, Uri? broker = null,
-            TrustedLaunch? binding = null, Dictionary<string, string>? provider = null, TimeSpan? duration = null, bool management = false) =>
+            TrustedLaunch? binding = null, Dictionary<string, string>? provider = null, TimeSpan? duration = null, bool management = false, NativeApprovalRequirement? approval = null) =>
             new(path ?? executable, binding ?? launch, s.Id, s.Token, broker ?? endpoint,
                 JsonSerializer.Serialize(new { mode, marker = Path.Combine(root, s.Id + ".started") }), provider ?? Provider(),
-                TimeSpan.FromSeconds(3), duration ?? TimeSpan.FromSeconds(6), enableManagementTools: management);
+                TimeSpan.FromSeconds(3), duration ?? TimeSpan.FromSeconds(6), enableManagementTools: management, approvalRequirement: approval);
         bool Closed(string id) => queue.ListSessions().Single(s => s.Id == id).Status == "closed";
         bool Revoked(string id) => queue.ListSessions().Single(s => s.Id == id).Status == "revoked";
         async Task Denied(Func<Task> action, string code, string label)
@@ -175,6 +178,77 @@ internal static class NativeCopilotCases
                     "failed manager preflight revokes the adopted exact session before the child starts");
             }
             queue.Revoke(sender.Id); queue.Revoke(recipient.Id);
+
+            // A trusted profile preparation receipt gates one fresh native invocation. All credentials
+            // here are synthetic; the fake executable talks to the actual local MCP transport only.
+            var approvedRecipient = Register(); queue.BindWorkerSession(approvedRecipient.Id, "native-worker", queue.PolicyStatus().Revision);
+            ((string Id, string Token) Session, ConnectionApproval Request) PrepareNative(string id, int seconds = 120)
+            {
+                var session = (Id: Guid.NewGuid().ToString("D"), Token: "synthetic-prepared-native-" + Guid.NewGuid().ToString("N"));
+                var request = queue.PrepareWorker("native-worker", session.Id, QueueStore.HashToken(session.Token),
+                    DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds(), new(id, session.Id, [approvedRecipient.Id],
+                        DateTimeOffset.UtcNow.AddSeconds(seconds).ToUnixTimeSeconds(), queue.PolicyStatus().Revision));
+                return (session, request);
+            }
+            void ApproveNative(ConnectionApproval request) => queue.DecideConnection(request.Id, request.Fingerprint, request.PolicyRevision, true);
+            NativeApprovalRequirement Proof(ConnectionApproval request) => new(request.Id, request.Fingerprint);
+            var preparedWorker = PrepareNative("prepared-native");
+            await Denied(() => { _ = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(preparedWorker.Session, approval: Proof(preparedWorker.Request))); return Task.CompletedTask; },
+                "native_approval_unavailable", "pending request cannot adopt a session or start native inference");
+            check(queue.Authenticate(preparedWorker.Session.Token) == preparedWorker.Session.Id && !File.Exists(Path.Combine(root, preparedWorker.Session.Id + ".started")),
+                "pending rejection retains the unadopted preparation for later review");
+            ApproveNative(preparedWorker.Request);
+            using (var broker = new BrokerToolClient(endpoint, preparedWorker.Session.Token))
+                await NativeApprovalCases.RunAsync(broker, queue, Proof(preparedWorker.Request), preparedWorker.Session.Id, check);
+            var unrelatedWorker = Register();
+            await Denied(() => { _ = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(unrelatedWorker, approval: Proof(preparedWorker.Request))); return Task.CompletedTask; },
+                "native_approval_unavailable", "another session cannot borrow the reviewed request");
+            queue.Revoke(unrelatedWorker.Id);
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(preparedWorker.Session, mode: "approved-worker", approval: Proof(preparedWorker.Request))))
+            {
+                var output = new StringWriter(); var result = await runner.RunAsync(output, TextWriter.Null);
+                check(result.ClosureConfirmed && output.ToString().Contains("APPROVED_NATIVE_SENT", StringComparison.Ordinal),
+                    "prepared and approved fake native worker sends through actual MCP then closes normally");
+            }
+            var acceptedAfterExit = queue.ReadInbox(approvedRecipient.Id).Single();
+            check(acceptedAfterExit.Body == "synthetic approved worker message" && acceptedAfterExit.ExpiresAt == preparedWorker.Request.ExpiresAt,
+                "approved work remains deliverable after native exit under the original route deadline");
+            queue.Acknowledge(approvedRecipient.Id, acceptedAfterExit.MessageId, acceptedAfterExit.LeaseReceipt);
+            queue.Revoke(preparedWorker.Session.Id);
+
+            var changedBeforeLaunch = PrepareNative("changed-before-launch"); ApproveNative(changedBeforeLaunch.Request);
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(changedBeforeLaunch.Session, approval: Proof(changedBeforeLaunch.Request))))
+            {
+                afterSessionInfo = () => queue.RevokeConnection(changedBeforeLaunch.Request.Id);
+                await Denied(() => runner.RunAsync(TextWriter.Null, TextWriter.Null), "native_approval_unavailable",
+                    "revocation during authenticated preparation is rechecked before credential release");
+                check(Revoked(changedBeforeLaunch.Session.Id) && !File.Exists(Path.Combine(root, changedBeforeLaunch.Session.Id + ".started")),
+                    "failed post-adoption approval preflight revokes without starting the child");
+            }
+            var extraRoute = PrepareNative("extra-route"); ApproveNative(extraRoute.Request); var extraRecipient = Register();
+            queue.SetRoute(extraRoute.Session.Id, extraRecipient.Id, true);
+            await Denied(() => { _ = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(extraRoute.Session, approval: Proof(extraRoute.Request))); return Task.CompletedTask; },
+                "native_approval_unavailable", "approval-gated launch requires the complete exact initial recipient set");
+            queue.Revoke(extraRoute.Session.Id); queue.Revoke(extraRecipient.Id);
+            var delayedApproval = PrepareNative("delayed-approval", seconds: 2); ApproveNative(delayedApproval.Request);
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(delayedApproval.Session, approval: Proof(delayedApproval.Request))))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(2200));
+                await Denied(() => runner.RunAsync(TextWriter.Null, TextWriter.Null), "native_session_expired",
+                    "expiry between adoption and startup cannot begin a native invocation");
+                check(Revoked(delayedApproval.Session.Id) && !File.Exists(Path.Combine(root, delayedApproval.Session.Id + ".started")),
+                    "late startup performs conservative cleanup without starting the child");
+            }
+            var shortApproval = PrepareNative("short-approval", seconds: 6); ApproveNative(shortApproval.Request);
+            await using (var runner = NativeCopilotLauncher.AdoptApprovedSession(queue, Options(shortApproval.Session, mode: "sleep", duration: TimeSpan.FromSeconds(30), approval: Proof(shortApproval.Request))))
+            {
+                var timer = Stopwatch.StartNew();
+                await Denied(() => runner.RunAsync(TextWriter.Null, TextWriter.Null), "native_run_timeout",
+                    "native runtime is capped by the original approval deadline, not only credential expiry");
+                check(timer.Elapsed < TimeSpan.FromSeconds(12) && Revoked(shortApproval.Session.Id) && ChildStopped(Path.Combine(root, shortApproval.Session.Id + ".started")),
+                    "expired approval stops the fake child and conservatively revokes its owned principal");
+            }
+            queue.Revoke(approvedRecipient.Id);
 
             var echo = Register();
             var echoProvider = Provider(); echoProvider["COPILOT_PROVIDER_API_KEY"] = "synthetic-provider-\"secret\\never-real";
@@ -344,7 +418,7 @@ for directory, dirs, files in os.walk(os.environ['HOME']):
 with open(prompt['marker'],'w') as marker: marker.write(str(os.getpid()))
 print('STATE:'+os.environ['HOME'],flush=True)
 print('MANAGEMENT_OPT_IN' if mode=='manager' else 'FIVE_TOOLS_ONLY',flush=True)
-if mode=='manager':
+if mode in ('manager','approved-worker'):
     def call(name,arguments):
         params={'name':name,'arguments':arguments,'_meta':{'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientCapabilities':{},'io.modelcontextprotocol/clientInfo':{'name':'synthetic-native-manager','version':'1'}}}
         data=json.dumps({'jsonrpc':'2.0','id':1,'method':'tools/call','params':params}).encode()
@@ -354,6 +428,7 @@ if mode=='manager':
             if response.headers.get_content_type()=='text/event-stream': raw=next(line[5:].strip() for line in raw.splitlines() if line.startswith('data:'))
         result=json.loads(raw)['result']; assert not result.get('isError',False)
         return json.loads(result['content'][0]['text'])
+if mode=='manager':
     scopes=call('switchboard_management_scopes',{}); assert len(scopes)==1
     scope=scopes[0]['scope']['id']
     requests=call('switchboard_approval_requests',{'scope_id':scope}); assert len(requests)==1
@@ -361,6 +436,10 @@ if mode=='manager':
     decision=call('switchboard_decide_connection',{'scope_id':scope,'request_id':request['id'],'fingerprint':request['fingerprint'],'policy_revision':request['policyRevision'],'approve':True})
     assert decision['state']=='approved'
     print('MANAGER_APPROVED',flush=True)
+if mode=='approved-worker':
+    info=call('switchboard_session_info',{}); assert len(info['recipients'])==1
+    call('switchboard_send',{'recipient':info['recipients'][0]['id'],'dedupe_key':'native-approved-send','body':'synthetic approved worker message','ttl_seconds':3600})
+    print('APPROVED_NATIVE_SENT',flush=True)
 if mode=='sleep': time.sleep(60)
 if mode=='kill': os.kill(os.getpid(),signal.SIGKILL)
 if mode=='fail': sys.exit(23)

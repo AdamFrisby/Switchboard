@@ -114,8 +114,9 @@ check, not a lease: every actual broker operation continues to check current aut
 
 The recipient remains an exact separately registered session. This command does not spawn a process,
 create credentials, auto-approve work, run a polling worker or treat a claimed path as trusted proof.
-Use the existing native launch command only after the intended request is ready; automatic native
-adoption of a chosen approval receipt is a separate next slice.
+Use the native launch command with both `--approval-request` and `--approval-fingerprint` to
+require this saved receipt before starting the worker. The [native approval gate](copilot-native.md#launch-only-against-a-saved-connection-approval)
+rechecks current authority, exact initial recipients and the original deadline; it creates no grant.
 
 ## Lifecycle and limits
 

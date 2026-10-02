@@ -56,7 +56,9 @@ After the Release build, run `python3 scripts/operator_walkthrough.py`. The [ste
 
 For reusable profiles and scoped manager approval, follow the [connection approval walkthrough](docs/connection-approvals.md).
 Trusted runners still provision exact session identity; an owner or explicitly delegated manager can
-approve only the reviewed finite relationships. The new policy commands never generate credentials.
+approve only the reviewed finite relationships. The new policy commands never generate credentials. On Linux, `python3 scripts/approval_walkthrough.py`
+reproduces preparation, scoped manager approval, gated native launch and offline delivery with
+deterministic test clients and temporary synthetic credentials.
 The [retention commands](docs/retention.md) preview and scrub old terminal payloads while preserving
 dedupe, acknowledgement and admission metadata. A separate preview-first operation can remove whole
 expired conversations after all participants irreversibly close/revoke, reclaiming message capacity

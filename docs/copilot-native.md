@@ -95,3 +95,54 @@ BYOK input names are `COPILOT_PROVIDER_BASE_URL`, `COPILOT_PROVIDER_TYPE`, `COPI
 If an auto-loaded configuration is refused, the error names its exact source. Use another clean directory and bind its real path; do not relabel the source repository's path or edit/delete its configuration to satisfy the launcher. Ordinary source/README files are allowed, but the directory check is not a sandbox: repository Git configuration may execute helpers in a trusted CLI. Use an approved OS boundary for adversarial workspaces.
 
 For `closure_unconfirmed` or `revocation_unconfirmed`, inspect the **actual configured broker's** database and exact session before another run. Normal closure may be completed before credential expiry with `admin DATABASE close SESSION`; an already expired active sender cannot be reauthorized this way. Explicit handover can recover only its eligible inbox. Explicit `revoke` additionally cancels accepted work. A broker restart changes its instance nonce, so automatic same-instance confirmation deliberately fails even if local storage already disabled the credential. Do not treat that uncertainty as permission to replay a model request.
+
+
+## Launch only against a saved connection approval
+
+For a worker prepared through `worker-prepare`, add both optional flags to the native command:
+
+```text
+--approval-request SAVED_REQUEST --approval-fingerprint SAVED_HASH
+```
+
+Before transferring cleanup ownership, the launcher requires that the saved request currently
+approves this exact session and that its full initial recipient set matches the request. Pending,
+denied, expired, revoked or mismatched requests start no child. The still-unadopted registration is
+left available for `worker-status`, a later explicitly requested launch, or operator revocation; its
+original credential expiry remains finite. The launcher does not wait for a manager or retry a model.
+
+After awaited setup, it rechecks local request/route ownership and compares the actual authenticated
+broker's recipient IDs, harnesses and projects before starting the child. Extra active outgoing
+recipients also refuse this opt-in admission. Existing workspace/credential/lifecycle checks remain,
+and the broker endpoint/instance is pinned by the existing preflight. The request fingerprint proves
+local approval provenance; `session_info` proves the configured broker's current recipient bindings,
+not a distributed atomic lease or physical database identity. Operator-owned local registry and
+correct broker configuration remain prerequisites.
+
+Startup and runtime are capped by the original request deadline as well as their configured
+timeouts and credential expiry. Expiry after adoption but before startup launches no child. A failure after adoption conservatively revokes its exact session; normal success closes it
+and preserves accepted outgoing work under its original route/message deadline. Every broker call
+continues to check current authority, so later revocation never depends on a cached launch result.
+
+Without these flags, the existing manually approved native workflow is unchanged. This capability
+is tested with a deterministic fake native executable and the real loopback MCP broker, including a
+send and after-exit read/ACK. It does not add evidence of real model inference, live manager wake,
+interactive switching, resume or fork support.
+
+
+## Reproduce the approval launch workflow
+
+On Linux after a Release build, run:
+
+```sh
+python3 scripts/approval_walkthrough.py --dotnet dotnet
+```
+
+The committed deterministic fixture uses fresh temporary storage and synthetic credentials. Its
+16 checks run the actual operator and native CLI commands: create trusted profiles and exact
+sessions, prepare an immutable request, refuse a pending launch, let a scoped fake native manager
+approve through real MCP, close the manager, launch the approved fake worker, preserve its outgoing
+message after Close and broker restart, read/ACK idempotently, revoke the scope and clean up.
+The fake executable and all inputs are in `scripts/fixtures/fake_approval_copilot.py`; no installed
+Copilot, model/provider account, callback endpoint or workspace-only harness is required. This
+validates the supported operator path and transport, not autonomous model judgment or live wake.

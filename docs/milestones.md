@@ -2,7 +2,7 @@
 
 ## Current 1.0 work: 2026-10-01
 
-The current Release validation passes 570 broker specifications and 178 standalone assertions;
+The current Release validation passes 570 broker specifications and 203 standalone assertions;
 the latest full official-SDK process journey passed 59 assertions plus expected protocol errors.
 These are local synthetic results, not hosted CI or a production SLA.
 
@@ -12,6 +12,8 @@ Implemented since the early milestones below:
   scoped owner-issued manager delegation, same-principal self-expansion denial and audit
 - Atomic trusted-profile worker preparation and saved-fingerprint readiness inspection, with
   exact retry reconciliation, no partial registration, current route ownership and one scoped wake
+- Optional saved-request native launch admission, rechecked before credential release and capped by
+  the original approval deadline; a 16-check fresh operator/manager/worker CLI journey passes
 - Explicit native Copilot manager-tool opt-in, with authenticated remote/local scope comparison;
   generic client catalogs stay messaging-only
 - Scoped approval-request MCP Events using the existing signed durable outbox, with transactional
@@ -37,8 +39,8 @@ It is functional scale acceptance using synthetic identities, not 70 running mod
 sustained-throughput benchmark or a production service-level guarantee. All inputs are committed in
 `tests/Switchboard.Specs/FleetAcceptanceCases.cs` and run with the normal broker suite.
 
-Remaining 1.0 gates are a usable trusted-runner request/approval launch flow, real-client manager
-and Events acceptance, network-isolated callback DNS/TLS/socket tests, failure/upgrade/recovery
+The CLI-first trusted preparation/approval/launch workflow is now reproducible with synthetic
+clients. Remaining 1.0 gates include real-client manager and Events acceptance, network-isolated callback DNS/TLS/socket tests, failure/upgrade/recovery
 operations, and operating limits demonstrated at the intended team workload. Active long-lived
 sessions can still pin old conversations; session/audit archival is separate. A normal snapshot
 restore must not re-enable credentials or routes revoked since the backup.
