@@ -83,3 +83,7 @@ that logical record removal is not physical file erasure or immediate filesystem
 The current optional command includes this follow-up. A successful finite cleanup cycle is useful
 correctness evidence, but it does not replace a sustained arrival-versus-compaction measurement or
 validate longer-term tombstone/audit growth, peak WAL, backups or runner directories.
+
+A subsequent [16-day daily-churn run](sustained-fleet-sizing.md) now provides repeated
+arrival-versus-compaction evidence, with separate actual runner receipt measurements. It keeps
+the higher-rate and real-host limits explicit.

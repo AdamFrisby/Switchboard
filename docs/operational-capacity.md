@@ -67,3 +67,9 @@ The [combined sizing experiment](capacity-combined-sizing.md) exercises current 
 70 synthetic workers, 15 scopes, eight approval callbacks, four inbox callbacks, and both 1 KiB
 and 16 KiB bodies. All 21 bounded checks passed; it remains short-window storage evidence with
 synthetic callback outcomes, not a sustained deployment preset or HTTP performance claim.
+
+The later [16-day sustained storage measurement](sustained-fleet-sizing.md) passed 119 checks with
+daily 70-worker churn and four mixed-size messages per worker per day. Explicit eligible maintenance
+kept work counts stable while identity, callback and audit history grew. [Real saved-runner sizing](runner-growth-sizing.md)
+passed 51 checks and measures filesystem allocation separately. These bounded results do not
+establish hourly churn, a 30-day fleet preset or target-host performance.

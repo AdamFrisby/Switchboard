@@ -1,0 +1,8 @@
+PASS sustained sizing: fresh store starts without opt-in
+PASS sustained sizing: complete experimental capacity fits empty synthetic store
+PASS sustained sizing: capacity opt-in does not grant or revise authority
+Unhandled exception. Switchboard.SwitchboardException: Manager scope must expire within this exact session and the next 24 hours
+   at Switchboard.QueueStore.CreateManagerScope(ManagerScope scope, Int64 expectedPolicyRevision) in /workspace/shared/switchboard-recovered/src/Switchboard/ApprovalStore.cs:line 159
+   at SustainedCapacitySizing.Run(String root) in /workspace/shared/switchboard-recovered/tests/Switchboard.Specs/SustainedCapacitySizing.cs:line 91
+   at Program.<Main>$(String[] args) in /workspace/shared/switchboard-recovered/tests/Switchboard.Specs/Program.cs:line 27
+   at Program.<Main>(String[] args)

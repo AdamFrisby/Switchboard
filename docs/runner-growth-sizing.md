@@ -8,7 +8,9 @@ All native invocations used an injected success delegate; no child or provider w
 
 Sixteen batches of 70 sessions represent **counts for daily churn over 16 days**. This fixture uses
 the runner's real clock and fixed two-hour deadlines. It does not claim that runner execution or
-credential validity spanned 16 elapsed days. The separate broker fixture uses accelerated time
+credential validity spanned 16 elapsed days. Each saved launch has one exact recipient; wider
+recipient arrays and different pathname lengths can increase serialized receipt sizes. The separate
+broker workload uses two peer approval requests per worker and accelerated time
 for actual retention-boundary checks.
 
 After each cohort, reopening the first runner preserves its original completed receipt bytes and
