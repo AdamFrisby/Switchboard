@@ -48,9 +48,12 @@ python3 scripts/crash_recovery.py
 
 That harness starts only its own loopback server processes, disables HTTP proxies, kills and restarts those processes, and verifies send/dedupe, lease recovery, stale-receipt rejection and acknowledged processing. It never targets an existing server.
 
-The test program provisions only synthetic sessions in generated databases under ignored `artifacts/`. It checks isolation, restart/retry behavior and a real loopback MCP HTTP server. Its callback transport is a fake; it does not connect a real agent, grant persistent access or deliver to an external service.
+The test program provisions only synthetic sessions in generated databases under ignored `artifacts/`. It checks isolation, restart/retry behavior and a real loopback MCP HTTP server. Callback coverage includes fake handlers and an isolated real HTTPS fixture; it does not connect a hosted agent, grant persistent access or deliver to an external service.
 
 ## Try the operator workflow
+
+The [1.0 readiness audit](docs/1.0-readiness.md) identifies the supported workflow, current evidence,
+remaining runner/hosting acceptance and practical fleet limits.
 
 After the Release build, run `python3 scripts/operator_walkthrough.py`. The [step-by-step operator acceptance guide](docs/operator-acceptance.md) covers initialization, two exact synthetic sessions, denied/allowed routes, offline delivery, restart, inspection, successor recovery, revocation and cleanup. It uses the committed local MCP terminal client, with no model/provider or pre-existing credentials.
 
