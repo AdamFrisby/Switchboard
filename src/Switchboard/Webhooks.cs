@@ -37,7 +37,7 @@ public sealed class SafeWebhookTransport : IWebhookTransport
     private readonly Func<HttpClient> _clientFactory;
     public SafeWebhookTransport(IReadOnlySet<string> allowedHosts, TimeProvider? clock = null)
         : this(allowedHosts, CreateClient, clock) { }
-    // The public constructor always selects the hardened socket transport; tests alone can supply an in-memory handler.
+    // The public constructor always selects the hardened socket transport; tests alone may supply isolated clients.
     internal SafeWebhookTransport(IReadOnlySet<string> allowedHosts, Func<HttpClient> clientFactory, TimeProvider? clock = null)
     { _allowedHosts = allowedHosts; _clientFactory = clientFactory; _clock = clock ?? TimeProvider.System; }
     public static byte[] DecodeSecret(string secret)

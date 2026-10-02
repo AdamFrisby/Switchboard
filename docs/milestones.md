@@ -2,7 +2,7 @@
 
 ## Current 1.0 work: 2026-10-01
 
-The current Release validation passes 570 broker specifications and 203 standalone assertions;
+The current Release validation passes 586 broker specifications and 203 standalone assertions;
 the latest full official-SDK process journey passed 59 assertions plus expected protocol errors.
 These are local synthetic results, not hosted CI or a production SLA.
 
@@ -17,7 +17,9 @@ Implemented since the early milestones below:
 - Explicit native Copilot manager-tool opt-in, with authenticated remote/local scope comparison;
   generic client catalogs stay messaging-only
 - Scoped approval-request MCP Events using the existing signed durable outbox, with transactional
-  migration and current authority/recovery checks; real hosted manager wake remains untested
+  migration and current authority/recovery checks. Sixteen real loopback HTTPS/MCP checks cover
+  signed verification, 503 retry, accepted-before-completion restart and manager read/decision;
+  real hosted manager wake remains untested
 - Preview-first logical payload scrubbing, plus whole retired-conversation compaction that retains
   identity/token tombstones and metadata needed by any active participant
 - Checked backup-only SQLite/WAL snapshots and read-only digest/integrity diagnostics; the current
@@ -40,7 +42,7 @@ sustained-throughput benchmark or a production service-level guarantee. All inpu
 `tests/Switchboard.Specs/FleetAcceptanceCases.cs` and run with the normal broker suite.
 
 The CLI-first trusted preparation/approval/launch workflow is now reproducible with synthetic
-clients. Remaining 1.0 gates include real-client manager and Events acceptance, network-isolated callback DNS/TLS/socket tests, failure/upgrade/recovery
+clients. Remaining 1.0 gates include real-client manager and Events acceptance, production callback DNS/address-selection and deployment TLS tests, failure/upgrade/recovery
 operations, and operating limits demonstrated at the intended team workload. Active long-lived
 sessions can still pin old conversations; session/audit archival is separate. A normal snapshot
 restore must not re-enable credentials or routes revoked since the backup.
@@ -75,7 +77,8 @@ An optional Unix-seconds `expires_at` clamps message lifetime independently of d
 
 1. Review a separately authorized future provider compatibility probe if needed: the two prior OpenRouter attempts remain unverified/HTTP404 and their admissions are retained without automatic replay
 2. Broader interactive/fork/resume/reconnect support only when trustworthy lifecycle attribution is established; narrow fresh native prompt mode is now implemented
-3. Network-isolated DNS/TLS/socket and redirect tests beyond the verified in-memory callback paths
+3. Production DNS/address-selection and rebinding checks beyond the verified isolated HTTPS
+   callback workflow and in-memory destination-rule cases
 4. Backup/recovery power-loss publication durability, disk-full and process-kill fault injection beyond
    the verified atomic quarantine, failure cleanup and send/lease/ack process-loss cases
 5. Session/audit archival and maintenance sizing beyond the implemented payload/retired-conversation controls

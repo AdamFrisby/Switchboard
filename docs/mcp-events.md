@@ -53,4 +53,23 @@ The synthetic suite covers authenticated MCP2 catalog/subscription handling and 
 
 Set `Switchboard__EventsEnabled=true`, an exact semicolon-separated `Switchboard__CallbackHosts` list, and `Switchboard__SecretEncryptionKey` containing a separately provisioned base64 32-byte encryption key. Provisioning real credentials or subscriptions is not part of the synthetic milestone. Store neither key nor session tokens in repository files.
 
-Production validation still needs an approved real callback owner, host/plugin subscription setup, TLS hosting and an end-to-end wake/read/ack check. Synthetic specifications test the endpoint lifecycle and signing/destination rules without external data transmission. In-memory HTTP handlers additionally exercise the actual challenge parser, exact-byte/dual-key signing, timeouts, cancellation, redirect responses, payload limits and HTTP outcome classification. Their injection constructor is internal to the friend test assembly; production construction always uses the hardened socket handler. Real DNS/TLS/socket and redirect enforcement still need a network-isolated server/harness before rollout.
+Production validation still needs an approved real callback owner, host/plugin subscription setup, TLS hosting and an end-to-end wake/read/ack check. Synthetic specifications test the endpoint lifecycle and signing/destination rules without external data transmission. In-memory HTTP handlers additionally exercise the actual challenge parser, exact-byte/dual-key signing, timeouts, cancellation, redirect responses, payload limits and HTTP outcome classification. Their injection constructor is internal to the friend test assembly; production construction always uses the hardened socket handler.
+
+The normal broker suite also includes `CallbackTransportCases`: a real loopback HTTPS receiver and
+actual MCP manager calls. An ephemeral test CA is trusted only by that fixture client; hostname
+validation stays enabled, certificate downloads/proxies/redirects/cookies are disabled, and no OS
+trust store or real callback configuration changes. Its 16 checks cover:
+
+- TLS hostname mismatch and redirect refusal before a valid verification response
+- Exact-byte signed challenge verification and signed HTTP delivery, including a 503 retry
+- A 202 callback receipt deliberately held before broker completion, controlled broker shutdown,
+  and restart after the real 30-second outbox lease expires
+- Stable duplicate event ID/body with fresh signatures, durable receiver dedupe and stale completion fencing
+- The manager's authenticated current-request read and explicit idempotent approval decision
+- Scope revocation before pending dispatch and during an awaited callback-verification round trip
+
+Callback receipt leaves the connection request pending until the separate MCP decision. The
+fixture contains no model, real provider, hosted subscription or external callback. Its socket
+connector maps only fixed synthetic names to its own listener, so production public-DNS resolution,
+address-selection/rebinding protection and deployment TLS still need separate acceptance. This is
+actual isolated TLS/HTTP and durable workflow evidence, not proof that a hosted agent wakes.
