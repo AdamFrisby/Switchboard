@@ -130,6 +130,8 @@ public sealed partial class QueueStore
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); PolicyTime(db, tx); ExpectedRevision(db, tx, expectedPolicyRevision);
         var sender = Profile(db, tx, senderProfile); var recipient = Profile(db, tx, recipientProfile);
         if (allow && (!sender.Enabled || !recipient.Enabled)) throw new SwitchboardException("profile_disabled", "Disabled profiles cannot receive new policy ceilings");
+        if (!allow && Scalar<long>(db, tx, "SELECT count(*) FROM profile_ceilings WHERE sender=$sender AND recipient=$recipient",
+            ("$sender", senderProfile), ("$recipient", recipientProfile)) == 0) { tx.Commit(); return; }
         if (allow) AdvanceRevision(db, tx); else if (Revision(db, tx) < long.MaxValue) AdvanceRevision(db, tx);
         Run(db, tx, allow ? "INSERT OR IGNORE INTO profile_ceilings VALUES($sender,$recipient)" : "DELETE FROM profile_ceilings WHERE sender=$sender AND recipient=$recipient",
             ("$sender", senderProfile), ("$recipient", recipientProfile));
@@ -420,10 +422,10 @@ public sealed partial class QueueStore
     public int PruneConnectionRequests()
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); var now = PolicyTime(db, tx); ExpireManagedRoutes(db, tx);
-        Run(db, tx, "DELETE FROM outbox WHERE approval_request_id IN (SELECT id FROM connection_requests WHERE expires_at<$cutoff AND NOT EXISTS(SELECT 1 FROM managed_routes r WHERE r.request_id=connection_requests.id))", ("$cutoff", now - 7 * 86400));
+        var events = Run(db, tx, "DELETE FROM outbox WHERE approval_request_id IN (SELECT id FROM connection_requests WHERE expires_at<$cutoff AND NOT EXISTS(SELECT 1 FROM managed_routes r WHERE r.request_id=connection_requests.id))", ("$cutoff", now - 7 * 86400));
         var count = Run(db, tx, "DELETE FROM connection_requests WHERE expires_at<$cutoff AND NOT EXISTS(SELECT 1 FROM managed_routes r WHERE r.request_id=connection_requests.id)", ("$cutoff", now - 7 * 86400));
-        Run(db, tx, "DELETE FROM manager_scopes WHERE NOT EXISTS(SELECT 1 FROM connection_requests r WHERE r.scope_id=manager_scopes.id) AND json_extract(body,'$.expiresAt')<$cutoff AND EXISTS(SELECT 1 FROM sessions s WHERE s.id=manager_scopes.session_id AND (s.revoked=1 OR s.closed=1 OR s.expires_at<=$now))", ("$cutoff", now - 7 * 86400), ("$now", now));
-        Audit(db, tx, "policy.requests_pruned", "database", $"owner; removed={count}; seven-day post-expiry retention; audit retained"); tx.Commit(); return count;
+        var scopes = Run(db, tx, "DELETE FROM manager_scopes WHERE NOT EXISTS(SELECT 1 FROM connection_requests r WHERE r.scope_id=manager_scopes.id) AND json_extract(body,'$.expiresAt')<$cutoff AND EXISTS(SELECT 1 FROM sessions s WHERE s.id=manager_scopes.session_id AND (s.revoked=1 OR s.closed=1 OR s.expires_at<=$now))", ("$cutoff", now - 7 * 86400), ("$now", now));
+        if (count > 0 || scopes > 0 || events > 0) Audit(db, tx, "policy.requests_pruned", "database", $"owner; removed={count}; scopes={scopes}; events={events}; seven-day post-expiry retention; audit retained"); tx.Commit(); return count;
     }
     private static SwitchboardException Capacity() => new("policy_capacity", "Bounded policy storage is full; inspect retained records before accepting more requests");
     private static void PolicyBytes(SqliteConnection db, SqliteTransaction tx, string addition)

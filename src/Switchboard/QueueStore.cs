@@ -183,6 +183,8 @@ public sealed partial class QueueStore
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
         if (allow) { AcceptedSender(db, tx, sender); Active(db, tx, recipient); }
+        if (!allow && Scalar<long>(db, tx, "SELECT (SELECT count(*) FROM routes WHERE sender=$s AND recipient=$r) + (SELECT count(*) FROM managed_routes WHERE sender=$s AND recipient=$r)",
+            ("$s", sender), ("$r", recipient)) == 0) { tx.Commit(); return; }
         // An explicit owner decision replaces managed ownership; later manager revocation cannot
         // remove an independently owner-approved route. Existing message deadlines stay frozen.
         Run(db, tx, "DELETE FROM managed_routes WHERE sender=$s AND recipient=$r", ("$s", sender), ("$r", recipient));
@@ -192,14 +194,18 @@ public sealed partial class QueueStore
     public void Revoke(string session)
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
-        RevokeCore(db, tx, session); Audit(db, tx, "session.revoked", session, ""); tx.Commit();
+        if (RevokeCore(db, tx, session)) Audit(db, tx, "session.revoked", session, ""); tx.Commit();
     }
-    private void RevokeCore(SqliteConnection db, SqliteTransaction tx, string session)
+    private bool RevokeCore(SqliteConnection db, SqliteTransaction tx, string session)
     {
+        // A terminal identity cannot acquire fresh sessions, scopes or routes. Keep the first
+        // containment transition auditable without growing storage on repeated/unknown no-ops.
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE id=$id AND revoked=0", ("$id", session)) == 0) return false;
         CancelApprovalMessages(db, tx, "scope_id IN (SELECT id FROM manager_scopes WHERE session_id=$manager)", ("$manager", session));
         RemoveManagedRoutes(db, tx, "scope_id IN (SELECT id FROM manager_scopes WHERE session_id=$manager)", ("$manager", session));
         Run(db, tx, "UPDATE manager_scopes SET revoked=1 WHERE session_id=$id; DELETE FROM managed_routes WHERE sender=$id OR recipient=$id", ("$id", session));
         Run(db, tx, "UPDATE sessions SET revoked=1 WHERE id=$id; DELETE FROM routes WHERE sender=$id OR recipient=$id; UPDATE messages SET state='revoked',lease_receipt=NULL WHERE (sender=$id OR recipient=$id) AND state IN ('pending','leased'); UPDATE subscriptions SET active=0 WHERE owner=$id;", ("$id", session));
+        return true;
     }
     public void CloseSession(string session)
     {

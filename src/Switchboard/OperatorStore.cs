@@ -32,7 +32,7 @@ public sealed partial class QueueStore
             Run(db, tx, "INSERT OR IGNORE INTO routes VALUES($s,$r)", ("$s", route.Sender), ("$r", route.Recipient));
             Audit(db, tx, "route.allowed", route.Sender, route.Recipient);
         }
-        foreach (var revoked in policy.Revoke ?? []) { ValidId(revoked, "revoked session"); if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE id=$id", ("$id", revoked)) != 1) throw new SwitchboardException("invalid_policy", "Revocation references an unknown session"); RevokeCore(db, tx, revoked); Audit(db, tx, "session.revoked", revoked, "bootstrap"); }
+        foreach (var revoked in policy.Revoke ?? []) { ValidId(revoked, "revoked session"); if (Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE id=$id", ("$id", revoked)) != 1) throw new SwitchboardException("invalid_policy", "Revocation references an unknown session"); if (RevokeCore(db, tx, revoked)) Audit(db, tx, "session.revoked", revoked, "bootstrap"); }
         Audit(db, tx, "operator.bootstrap", "database", $"sessions={policy.Sessions.Length}; routes={policy.Routes.Length}");
         tx.Commit(); return true;
     }

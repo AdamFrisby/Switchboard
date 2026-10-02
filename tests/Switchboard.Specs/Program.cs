@@ -18,6 +18,14 @@ if (args is ["--sizing"]) { SizingAssessment.Run(root); return; }
 var passed = 0;
 void Check(bool condition, string label) { if (!condition) throw new Exception("FAIL: " + label); Console.WriteLine("PASS " + label); passed++; }
 void Denied(Action action, string code, string label) { try { action(); } catch (SwitchboardException e) when (e.Code == code) { Check(true, label); return; } throw new Exception("Expected " + code + ": " + label); }
+if (args is ["--backup-check"])
+{
+    await BackupCases.RunAsync(Check, root); Console.WriteLine($"{passed} focused backup checks passed"); return;
+}
+if (args is ["--containment-check"])
+{
+    await ContainmentAuditCases.RunAsync(root, Check); Console.WriteLine($"{passed} focused containment checks passed"); return;
+}
 var clock = new FakeClock(DateTimeOffset.UtcNow);
 string Token(string id) => "synthetic-test-only-credential-" + id + "-" + new string('x', 32);
 SessionBinding Binding(string id, string project = "project-one", string workspace = "/synthetic/workspace") => new(id, "codex", project, workspace, QueueStore.HashToken(Token(id)), clock.GetUtcNow().AddDays(2).ToUnixTimeSeconds());
@@ -378,6 +386,7 @@ var managerUnsubscribe = await Rpc(Token("http-a"), "events/unsubscribe", new { 
 Check(managerUnsubscribe.TryGetProperty("result", out _), "former manager can idempotently stop its exact subscription after scope revocation");
 await app.StopAsync();
 await ClosureCases.RunAsync(root, Check);
+await ContainmentAuditCases.RunAsync(root, Check);
 Console.WriteLine($"\n{passed} executable specifications passed. Synthetic data: {root}");
 
 sealed class FakeClock(DateTimeOffset now) : TimeProvider

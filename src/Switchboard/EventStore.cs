@@ -92,8 +92,8 @@ public sealed partial class QueueStore
     {
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); Active(db, tx, owner);
         var id = scopeId is null ? SubscriptionId(owner, url) : ApprovalSubscriptionId(owner, url, scopeId);
-        Run(db, tx, "UPDATE subscriptions SET active=0 WHERE id=$id AND owner=$o; UPDATE outbox SET state='cancelled',lease_receipt=NULL WHERE subscription_id=$id AND state IN ('pending','leased')", ("$id", id), ("$o", owner));
-        Audit(db, tx, "subscription.stopped", id, owner); tx.Commit();
+        var changed = Run(db, tx, "UPDATE subscriptions SET active=0 WHERE id=$id AND owner=$o AND active<>0; UPDATE outbox SET state='cancelled',lease_receipt=NULL WHERE subscription_id=$id AND state IN ('pending','leased')", ("$id", id), ("$o", owner));
+        if (changed > 0) Audit(db, tx, "subscription.stopped", id, owner); tx.Commit();
     }
     private void EnqueueEvents(SqliteConnection db, SqliteTransaction tx, string messageId, string recipient, long timestamp, bool reissue = false)
     {

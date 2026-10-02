@@ -113,3 +113,9 @@ scope revocation. These counts describe current authorization, not callback reac
 MCP exposes messaging and explicitly owner-delegated connection-approval tools. Registration, profile/ceiling changes, delegation creation, raw route editing, handover and retention remain on the trusted local operator surface. There is no unrestricted HTTP administration endpoint. Protect database access accordingly. Defaults, retry/retention limits and delivery semantics are in [architecture](architecture.md). At the retained-record cap, new sends fail with backpressure instead of deleting dedupe history silently. Use the preview-first payload and retired-conversation controls in [retention](retention.md); keep session/token tombstones and plan session/audit archival before sustained production load.
 
 Use the [checked backup-only snapshot commands](backup-snapshots.md) to capture committed SQLite/WAL state without overwriting files. They mark snapshots so the current broker cannot accidentally serve old authority. Keep the callback encryption key separately protected. Explicit digest-pinned quarantined recovery creates a new database with every historical credential, route, delegation and callback disabled. Even an empty recovered registry refuses old-policy bootstrap. Use fresh authorized registration and deliberate application-aware work recovery. Disk-full/power-loss and broader process-kill fault handling remain rollout gates.
+
+Containment retries record state changes once. Repeating a completed session revoke, denying an
+already absent route or profile ceiling, stopping an already stopped subscription, or pruning an
+empty selection does not append another audit record. An unknown session revoke remains a no-op;
+it does not reserve that identifier against future registration. Current caller and policy-revision
+checks still apply. Normal manager closure and later security revocation remain distinct transitions.
