@@ -2,7 +2,7 @@
 
 ## Current 1.0 work: 2026-10-02
 
-The current Release validation passes 592 broker specifications and 203 standalone assertions;
+The current Release validation passes 624 broker specifications and 203 standalone assertions;
 the latest full official-SDK process journey passed 59 assertions plus expected protocol errors.
 These are local synthetic results, not hosted CI or a production SLA.
 
@@ -23,6 +23,11 @@ Implemented since the early milestones below:
   revoked or invalidated approval scopes while retaining independent inbox subscriptions
 - Preview-first logical payload scrubbing, plus whole retired-conversation compaction that retains
   identity/token tombstones and metadata needed by any active participant
+- Preview-first retirement of abandoned expired identities with no unprocessed direct or delegated
+  work. Thirty-two synthetic checks cover preserved manager admission provenance after route changes,
+  bounded scans/authority writes, non-mutating previews, rollback, handover races and tombstone reuse.
+  This can unblock existing conversation compaction; it does not remove session/audit history or
+  replace the retained-message operating limit with indefinite capacity
 - Checked backup-only SQLite/WAL snapshots and read-only digest/integrity diagnostics; the current
   broker refuses snapshot startup. Explicit digest-pinned recovery to a fresh path disables all
   historical authority, leases and callbacks, with an empty-registry bootstrap fence and durable

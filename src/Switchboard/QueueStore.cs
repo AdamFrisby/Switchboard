@@ -78,6 +78,13 @@ public sealed partial class QueueStore
         InitializeApprovals(db, migration);
         InitializeEvents(db, migration);
         InitializeRecovery(db, migration);
+        Run(db, migration, """
+            CREATE INDEX IF NOT EXISTS unprocessed_participants ON messages(sender,recipient,original_recipient,authority_request_id)
+              WHERE state IN ('pending','leased','dead');
+            CREATE INDEX IF NOT EXISTS expired_sessions ON sessions(expires_at,id) WHERE revoked=0 AND closed=0;
+            CREATE INDEX IF NOT EXISTS route_recipients ON routes(recipient);
+            CREATE INDEX IF NOT EXISTS subscription_owners ON subscriptions(owner);
+            """);
         migration.Commit();
     }
     private SqliteConnection Open()

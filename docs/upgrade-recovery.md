@@ -56,6 +56,10 @@ Both broker builds were warning-free. The actual artifacts used were:
 - Older broker DLL SHA256: `da94f33ae50ec1dce575df5a129b4e0e9c2837e54e8ea5947fbb1f84c5011266`
 - Current broker DLL SHA256: `337708e523a50e45564dbb13e87616e95ac06df8c76d3aa04c065a248e6bf822`
 
+The same 24 checks passed again after the expired-session retirement/index additions, with current
+broker DLL SHA256 `33dd5ce0db04e6d235c7b16d20ceb06e6129f71d9962fea7db260830dc925cc8`.
+The older artifact and its digest were unchanged.
+
 This tests the named upgrade and backup-format compatibility, not arbitrary version combinations,
 online mixed-version writes, binary downgrade, power loss, disk exhaustion or automatic rollback.
 The original lease is deliberately not edited or renewed; the assertion must complete within its

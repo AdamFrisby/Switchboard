@@ -35,6 +35,45 @@ applies. `retention` reports remaining record capacity explicitly; reaching zero
 new work with backpressure. The separate whole-conversation operation below can reclaim eligible
 message slots. Neither operation removes session/token tombstones, audit history or backup copies.
 
+## Retire abandoned expired identities
+
+An expired credential alone cannot be treated as an irreversible session closure. To make an
+abandoned identity terminal before reclaiming its old conversations, use the separate local command:
+
+```text
+switchboard admin DATABASE expired-sessions --expired-for-hours 24 --limit 50
+switchboard admin DATABASE expired-sessions --expired-for-hours 24 --limit 50 --apply
+```
+
+The default preview writes no audit, authority-clock, message or session state. It reports current
+eligible identities and bounded authority-row estimates. Applying **recomputes** that selection in
+one write transaction; the earlier preview is evidence for inspection, not an approval token for
+an immutable list. Stop competing operator changes when an exact reviewed set is required.
+
+Only still-open, unrevoked sessions whose credential expired at least the chosen 1–8,760 hours ago
+qualify. Normally closed sessions are excluded so their accepted outgoing work keeps its original
+closure semantics. Pending, leased or dead-letter work protects its sender, current and original
+recipient, and its issuing manager even after an independent owner replaces the route. This includes
+overdue work that ordinary expiry processing has not yet terminalized. Inspect/recover that work
+first; this command does not expire it, move it, change its body or cancel it to force eligibility.
+
+Application irreversibly revokes selected identities and removes their authority through the existing
+revocation path. It retains identity/credential tombstones, messages, fingerprints and audit history.
+Old credentials cannot become usable after clock rollback or registration replay. An expired inbox
+needing successor handover remains protected; perform that explicit recovery before retirement.
+
+Each pass selects at most 1–100 sessions (50 by default), scans at most 1,000 expired candidates, and
+limits estimated affected authority rows to 1,000. Estimates conservatively overcount overlapping
+roles and do not promise a physical disk-IO bound. A candidate exceeding the remaining budget is
+reported and skipped. More than 100,000 unprocessed messages fails closed with `retirement_capacity`.
+Use `--after SESSION_ID` with the returned `nextCursor` to inspect later candidates. The cursor skips
+blocked and over-budget candidates in that pass; start a new pass after their work or authority changes.
+
+Retirement is explicit maintenance, not a timer or a worker/manager tool. It can unblock the
+whole-conversation operation below, but does not remove session/audit tombstones or solve indefinite
+storage growth. The 100,000 retained-message cap remains an operating limit requiring maintenance
+sizing and a separate archival design for sustained production load.
+
 ## Reclaim fully retired conversation records
 
 ```text
@@ -77,6 +116,6 @@ and conversation budgets, expiry-only exclusion, clock rollback, successor ident
 transaction rollback and concurrent close/reply/maintenance. These tests create their own databases;
 they do not authorize removing real user data.
 
-Physical cleanup, session/audit archival and safe backup restoration remain separate operational
-work. Restoring an old snapshot must not silently re-enable credentials or routes that were revoked
-after that snapshot. No restore command is supplied by these retention features.
+Physical cleanup and session/audit archival remain separate operational work. The explicit
+[quarantined backup recovery](backup-snapshots.md) disables historical authority rather than
+silently re-enabling credentials or routes revoked since the snapshot. Retention never runs recovery.

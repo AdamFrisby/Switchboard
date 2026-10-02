@@ -27,6 +27,7 @@ public static class OperatorCli
           switchboard admin DATABASE retention
           switchboard admin DATABASE payload-maintenance [--retain-days 7] [--limit 100] [--apply]
           switchboard admin DATABASE retired-conversations [--retain-days 7] [--limit 100] [--apply]
+          switchboard admin DATABASE expired-sessions [--expired-for-hours 24] [--limit 50] [--after SESSION_ID] [--apply]
           switchboard admin DATABASE backup NEW_BACKUP_FILE
           switchboard admin SNAPSHOT backup-info [--sha256 EXPECTED_DIGEST]
           switchboard admin SNAPSHOT restore-quarantined NEW_DATABASE --sha256 EXPECTED_DIGEST
@@ -42,6 +43,9 @@ public static class OperatorCli
         It is not physical erasure of WAL, backups or recipient copies. See docs/retention.md.
         Retired-conversations previews whole expired conversations whose every participant is closed/revoked.
         Apply removes their messages/events; immutable session/token tombstones remain. It never retires sessions for you.
+        Expired-sessions previews still-open expired identities with no pending/leased/dead work, including
+        delegated work. Apply irreversibly revokes selected identities within a 1000 logical-row budget;
+        messages and identity tombstones remain. Existing expiry processing must terminalize old work first.
         Backup writes a private, checked SQLite snapshot with a startup-blocking marker, never an automatic restore.
         Restore-quarantined requires a saved digest and new output. It disables every old credential, route,
         delegation and callback; retained work is inspection-only. Fresh operator registration is required.
@@ -145,6 +149,11 @@ public static class OperatorCli
                     var retired = Options(args[2..], ["retain-days", "limit", "apply"], ["apply"]);
                     result = store.PruneRetiredConversations(retired.TryGetValue("retain-days", out var retiredDays) ? int.Parse(retiredDays, CultureInfo.InvariantCulture) : 7,
                         retired.TryGetValue("limit", out var retiredBatch) ? int.Parse(retiredBatch, CultureInfo.InvariantCulture) : 100, retired.ContainsKey("apply")); break;
+                case "expired-sessions":
+                    var expired = Options(args[2..], ["expired-for-hours", "limit", "after", "apply"], ["apply"]);
+                    result = store.RetireExpiredSessions(expired.TryGetValue("expired-for-hours", out var hours) ? int.Parse(hours, CultureInfo.InvariantCulture) : 24,
+                        expired.TryGetValue("limit", out var sessionBatch) ? int.Parse(sessionBatch, CultureInfo.InvariantCulture) : 50,
+                        expired.ContainsKey("apply"), expired.GetValueOrDefault("after")); break;
                 default: throw new SwitchboardException("invalid_argument", "Unknown command or arguments; see --help");
             }
             output.WriteLine(JsonSerializer.Serialize(result, Json)); return 0;

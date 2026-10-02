@@ -164,6 +164,7 @@ await BackupCases.RunAsync(Check, root);
 await RecoveryCases.RunAsync(Check, root);
 await WorkerAdmissionCases.RunAsync(Check, root);
 await CallbackTransportCases.RunAsync(Check, root);
+await SessionRetirementCases.RunAsync(Check, root);
 DeadlineCases.Run(Check, root);
 
 // In-memory HTTP handlers exercise the real request/challenge/signature code without external callbacks.
