@@ -12,6 +12,7 @@ using Switchboard;
 using Switchboard.Standalone;
 
 var passed = 0;
+if (args is ["--runner-growth-sizing"]) { await RunnerGrowthSizing.RunAsync(); return; }
 void Check(bool condition, string label) { if (!condition) throw new Exception("FAIL: " + label); Console.WriteLine("PASS " + label); passed++; }
 if (args is ["--runner-publication-check"])
 {

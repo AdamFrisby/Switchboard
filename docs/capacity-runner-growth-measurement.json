@@ -1,0 +1,2049 @@
+{
+  "productionBaseline": "00ad0a86b53df19bf8242a9238a19fa53bfc4851",
+  "testSourceSha256": "d198c4a8b628a86387db3f07c00ac4c6d3e32069287974817a86c42a8b07d7e2",
+  "brokerDllSha256": "d5187ab4150ebfd737f49bc0a3ceac7021cd5fb8364c9bc9ef7342d8ab0e7bfe",
+  "standaloneDllSha256": "a2fc00cf7aff5870a26969401849e509e05bac72bff6cf31f762c83aa7539196",
+  "runtime": {
+    "schema": 1,
+    "status": "completed",
+    "stopped": null,
+    "productionBaseline": "00ad0a86b53df19bf8242a9238a19fa53bfc4851",
+    "synthetic": true,
+    "realNativeOrProviderCalls": 0,
+    "injectedInvocations": 1120,
+    "targetCohorts": 16,
+    "completedCohorts": 16,
+    "workersPerCohort": 70,
+    "projectRoots": 15,
+    "represents": "counts for16 daily cohorts; actual receipt deadlines use real wall clock, not simulated16-day runner execution",
+    "timeBoundSeconds": 900,
+    "diskStopBytes": 536870912,
+    "requiredFreeDiskBytes": 1073741824,
+    "realSeconds": 130.0760396,
+    "checks": 51,
+    "observations": [
+      {
+        "completedCohorts": 1,
+        "receipts": 70,
+        "calls": 70,
+        "realSeconds": 8.5242297,
+        "logicalBytes": 91716,
+        "files": 310,
+        "directories": 100,
+        "largestRootReceipts": 5,
+        "roots": [
+          {
+            "project": 0,
+            "files": 22,
+            "directories": 7,
+            "logicalBytes": 6499,
+            "receipts": 5
+          },
+          {
+            "project": 1,
+            "files": 22,
+            "directories": 7,
+            "logicalBytes": 6499,
+            "receipts": 5
+          },
+          {
+            "project": 2,
+            "files": 22,
+            "directories": 7,
+            "logicalBytes": 6499,
+            "receipts": 5
+          },
+          {
+            "project": 3,
+            "files": 22,
+            "directories": 7,
+            "logicalBytes": 6499,
+            "receipts": 5
+          },
+          {
+            "project": 4,
+            "files": 22,
+            "directories": 7,
+            "logicalBytes": 6500,
+            "receipts": 5
+          },
+          {
+            "project": 5,
+            "files": 22,
+            "directories": 7,
+            "logicalBytes": 6500,
+            "receipts": 5
+          },
+          {
+            "project": 6,
+            "files": 22,
+            "directories": 7,
+            "logicalBytes": 6500,
+            "receipts": 5
+          },
+          {
+            "project": 7,
+            "files": 22,
+            "directories": 7,
+            "logicalBytes": 6500,
+            "receipts": 5
+          },
+          {
+            "project": 8,
+            "files": 22,
+            "directories": 7,
+            "logicalBytes": 6500,
+            "receipts": 5
+          },
+          {
+            "project": 9,
+            "files": 22,
+            "directories": 7,
+            "logicalBytes": 6500,
+            "receipts": 5
+          },
+          {
+            "project": 10,
+            "files": 18,
+            "directories": 6,
+            "logicalBytes": 5344,
+            "receipts": 4
+          },
+          {
+            "project": 11,
+            "files": 18,
+            "directories": 6,
+            "logicalBytes": 5344,
+            "receipts": 4
+          },
+          {
+            "project": 12,
+            "files": 18,
+            "directories": 6,
+            "logicalBytes": 5344,
+            "receipts": 4
+          },
+          {
+            "project": 13,
+            "files": 18,
+            "directories": 6,
+            "logicalBytes": 5344,
+            "receipts": 4
+          },
+          {
+            "project": 14,
+            "files": 18,
+            "directories": 6,
+            "logicalBytes": 5344,
+            "receipts": 4
+          }
+        ]
+      },
+      {
+        "completedCohorts": 2,
+        "receipts": 140,
+        "calls": 140,
+        "realSeconds": 16.8781962,
+        "logicalBytes": 174406,
+        "files": 590,
+        "directories": 170,
+        "largestRootReceipts": 10,
+        "roots": [
+          {
+            "project": 0,
+            "files": 42,
+            "directories": 12,
+            "logicalBytes": 12398,
+            "receipts": 10
+          },
+          {
+            "project": 1,
+            "files": 42,
+            "directories": 12,
+            "logicalBytes": 12398,
+            "receipts": 10
+          },
+          {
+            "project": 2,
+            "files": 42,
+            "directories": 12,
+            "logicalBytes": 12398,
+            "receipts": 10
+          },
+          {
+            "project": 3,
+            "files": 42,
+            "directories": 12,
+            "logicalBytes": 12398,
+            "receipts": 10
+          },
+          {
+            "project": 4,
+            "files": 42,
+            "directories": 12,
+            "logicalBytes": 12399,
+            "receipts": 10
+          },
+          {
+            "project": 5,
+            "files": 42,
+            "directories": 12,
+            "logicalBytes": 12399,
+            "receipts": 10
+          },
+          {
+            "project": 6,
+            "files": 42,
+            "directories": 12,
+            "logicalBytes": 12399,
+            "receipts": 10
+          },
+          {
+            "project": 7,
+            "files": 42,
+            "directories": 12,
+            "logicalBytes": 12399,
+            "receipts": 10
+          },
+          {
+            "project": 8,
+            "files": 42,
+            "directories": 12,
+            "logicalBytes": 12399,
+            "receipts": 10
+          },
+          {
+            "project": 9,
+            "files": 42,
+            "directories": 12,
+            "logicalBytes": 12399,
+            "receipts": 10
+          },
+          {
+            "project": 10,
+            "files": 34,
+            "directories": 10,
+            "logicalBytes": 10084,
+            "receipts": 8
+          },
+          {
+            "project": 11,
+            "files": 34,
+            "directories": 10,
+            "logicalBytes": 10084,
+            "receipts": 8
+          },
+          {
+            "project": 12,
+            "files": 34,
+            "directories": 10,
+            "logicalBytes": 10084,
+            "receipts": 8
+          },
+          {
+            "project": 13,
+            "files": 34,
+            "directories": 10,
+            "logicalBytes": 10084,
+            "receipts": 8
+          },
+          {
+            "project": 14,
+            "files": 34,
+            "directories": 10,
+            "logicalBytes": 10084,
+            "receipts": 8
+          }
+        ]
+      },
+      {
+        "completedCohorts": 3,
+        "receipts": 210,
+        "calls": 210,
+        "realSeconds": 24.4753717,
+        "logicalBytes": 257096,
+        "files": 870,
+        "directories": 240,
+        "largestRootReceipts": 15,
+        "roots": [
+          {
+            "project": 0,
+            "files": 62,
+            "directories": 17,
+            "logicalBytes": 18297,
+            "receipts": 15
+          },
+          {
+            "project": 1,
+            "files": 62,
+            "directories": 17,
+            "logicalBytes": 18297,
+            "receipts": 15
+          },
+          {
+            "project": 2,
+            "files": 62,
+            "directories": 17,
+            "logicalBytes": 18297,
+            "receipts": 15
+          },
+          {
+            "project": 3,
+            "files": 62,
+            "directories": 17,
+            "logicalBytes": 18297,
+            "receipts": 15
+          },
+          {
+            "project": 4,
+            "files": 62,
+            "directories": 17,
+            "logicalBytes": 18298,
+            "receipts": 15
+          },
+          {
+            "project": 5,
+            "files": 62,
+            "directories": 17,
+            "logicalBytes": 18298,
+            "receipts": 15
+          },
+          {
+            "project": 6,
+            "files": 62,
+            "directories": 17,
+            "logicalBytes": 18298,
+            "receipts": 15
+          },
+          {
+            "project": 7,
+            "files": 62,
+            "directories": 17,
+            "logicalBytes": 18298,
+            "receipts": 15
+          },
+          {
+            "project": 8,
+            "files": 62,
+            "directories": 17,
+            "logicalBytes": 18298,
+            "receipts": 15
+          },
+          {
+            "project": 9,
+            "files": 62,
+            "directories": 17,
+            "logicalBytes": 18298,
+            "receipts": 15
+          },
+          {
+            "project": 10,
+            "files": 50,
+            "directories": 14,
+            "logicalBytes": 14824,
+            "receipts": 12
+          },
+          {
+            "project": 11,
+            "files": 50,
+            "directories": 14,
+            "logicalBytes": 14824,
+            "receipts": 12
+          },
+          {
+            "project": 12,
+            "files": 50,
+            "directories": 14,
+            "logicalBytes": 14824,
+            "receipts": 12
+          },
+          {
+            "project": 13,
+            "files": 50,
+            "directories": 14,
+            "logicalBytes": 14824,
+            "receipts": 12
+          },
+          {
+            "project": 14,
+            "files": 50,
+            "directories": 14,
+            "logicalBytes": 14824,
+            "receipts": 12
+          }
+        ]
+      },
+      {
+        "completedCohorts": 4,
+        "receipts": 280,
+        "calls": 280,
+        "realSeconds": 32.1706919,
+        "logicalBytes": 339786,
+        "files": 1150,
+        "directories": 310,
+        "largestRootReceipts": 20,
+        "roots": [
+          {
+            "project": 0,
+            "files": 82,
+            "directories": 22,
+            "logicalBytes": 24196,
+            "receipts": 20
+          },
+          {
+            "project": 1,
+            "files": 82,
+            "directories": 22,
+            "logicalBytes": 24196,
+            "receipts": 20
+          },
+          {
+            "project": 2,
+            "files": 82,
+            "directories": 22,
+            "logicalBytes": 24196,
+            "receipts": 20
+          },
+          {
+            "project": 3,
+            "files": 82,
+            "directories": 22,
+            "logicalBytes": 24196,
+            "receipts": 20
+          },
+          {
+            "project": 4,
+            "files": 82,
+            "directories": 22,
+            "logicalBytes": 24197,
+            "receipts": 20
+          },
+          {
+            "project": 5,
+            "files": 82,
+            "directories": 22,
+            "logicalBytes": 24197,
+            "receipts": 20
+          },
+          {
+            "project": 6,
+            "files": 82,
+            "directories": 22,
+            "logicalBytes": 24197,
+            "receipts": 20
+          },
+          {
+            "project": 7,
+            "files": 82,
+            "directories": 22,
+            "logicalBytes": 24197,
+            "receipts": 20
+          },
+          {
+            "project": 8,
+            "files": 82,
+            "directories": 22,
+            "logicalBytes": 24197,
+            "receipts": 20
+          },
+          {
+            "project": 9,
+            "files": 82,
+            "directories": 22,
+            "logicalBytes": 24197,
+            "receipts": 20
+          },
+          {
+            "project": 10,
+            "files": 66,
+            "directories": 18,
+            "logicalBytes": 19564,
+            "receipts": 16
+          },
+          {
+            "project": 11,
+            "files": 66,
+            "directories": 18,
+            "logicalBytes": 19564,
+            "receipts": 16
+          },
+          {
+            "project": 12,
+            "files": 66,
+            "directories": 18,
+            "logicalBytes": 19564,
+            "receipts": 16
+          },
+          {
+            "project": 13,
+            "files": 66,
+            "directories": 18,
+            "logicalBytes": 19564,
+            "receipts": 16
+          },
+          {
+            "project": 14,
+            "files": 66,
+            "directories": 18,
+            "logicalBytes": 19564,
+            "receipts": 16
+          }
+        ]
+      },
+      {
+        "completedCohorts": 5,
+        "receipts": 350,
+        "calls": 350,
+        "realSeconds": 40.0579886,
+        "logicalBytes": 422476,
+        "files": 1430,
+        "directories": 380,
+        "largestRootReceipts": 25,
+        "roots": [
+          {
+            "project": 0,
+            "files": 102,
+            "directories": 27,
+            "logicalBytes": 30095,
+            "receipts": 25
+          },
+          {
+            "project": 1,
+            "files": 102,
+            "directories": 27,
+            "logicalBytes": 30095,
+            "receipts": 25
+          },
+          {
+            "project": 2,
+            "files": 102,
+            "directories": 27,
+            "logicalBytes": 30095,
+            "receipts": 25
+          },
+          {
+            "project": 3,
+            "files": 102,
+            "directories": 27,
+            "logicalBytes": 30095,
+            "receipts": 25
+          },
+          {
+            "project": 4,
+            "files": 102,
+            "directories": 27,
+            "logicalBytes": 30096,
+            "receipts": 25
+          },
+          {
+            "project": 5,
+            "files": 102,
+            "directories": 27,
+            "logicalBytes": 30096,
+            "receipts": 25
+          },
+          {
+            "project": 6,
+            "files": 102,
+            "directories": 27,
+            "logicalBytes": 30096,
+            "receipts": 25
+          },
+          {
+            "project": 7,
+            "files": 102,
+            "directories": 27,
+            "logicalBytes": 30096,
+            "receipts": 25
+          },
+          {
+            "project": 8,
+            "files": 102,
+            "directories": 27,
+            "logicalBytes": 30096,
+            "receipts": 25
+          },
+          {
+            "project": 9,
+            "files": 102,
+            "directories": 27,
+            "logicalBytes": 30096,
+            "receipts": 25
+          },
+          {
+            "project": 10,
+            "files": 82,
+            "directories": 22,
+            "logicalBytes": 24304,
+            "receipts": 20
+          },
+          {
+            "project": 11,
+            "files": 82,
+            "directories": 22,
+            "logicalBytes": 24304,
+            "receipts": 20
+          },
+          {
+            "project": 12,
+            "files": 82,
+            "directories": 22,
+            "logicalBytes": 24304,
+            "receipts": 20
+          },
+          {
+            "project": 13,
+            "files": 82,
+            "directories": 22,
+            "logicalBytes": 24304,
+            "receipts": 20
+          },
+          {
+            "project": 14,
+            "files": 82,
+            "directories": 22,
+            "logicalBytes": 24304,
+            "receipts": 20
+          }
+        ]
+      },
+      {
+        "completedCohorts": 6,
+        "receipts": 420,
+        "calls": 420,
+        "realSeconds": 48.1392238,
+        "logicalBytes": 505166,
+        "files": 1710,
+        "directories": 450,
+        "largestRootReceipts": 30,
+        "roots": [
+          {
+            "project": 0,
+            "files": 122,
+            "directories": 32,
+            "logicalBytes": 35994,
+            "receipts": 30
+          },
+          {
+            "project": 1,
+            "files": 122,
+            "directories": 32,
+            "logicalBytes": 35994,
+            "receipts": 30
+          },
+          {
+            "project": 2,
+            "files": 122,
+            "directories": 32,
+            "logicalBytes": 35994,
+            "receipts": 30
+          },
+          {
+            "project": 3,
+            "files": 122,
+            "directories": 32,
+            "logicalBytes": 35994,
+            "receipts": 30
+          },
+          {
+            "project": 4,
+            "files": 122,
+            "directories": 32,
+            "logicalBytes": 35995,
+            "receipts": 30
+          },
+          {
+            "project": 5,
+            "files": 122,
+            "directories": 32,
+            "logicalBytes": 35995,
+            "receipts": 30
+          },
+          {
+            "project": 6,
+            "files": 122,
+            "directories": 32,
+            "logicalBytes": 35995,
+            "receipts": 30
+          },
+          {
+            "project": 7,
+            "files": 122,
+            "directories": 32,
+            "logicalBytes": 35995,
+            "receipts": 30
+          },
+          {
+            "project": 8,
+            "files": 122,
+            "directories": 32,
+            "logicalBytes": 35995,
+            "receipts": 30
+          },
+          {
+            "project": 9,
+            "files": 122,
+            "directories": 32,
+            "logicalBytes": 35995,
+            "receipts": 30
+          },
+          {
+            "project": 10,
+            "files": 98,
+            "directories": 26,
+            "logicalBytes": 29044,
+            "receipts": 24
+          },
+          {
+            "project": 11,
+            "files": 98,
+            "directories": 26,
+            "logicalBytes": 29044,
+            "receipts": 24
+          },
+          {
+            "project": 12,
+            "files": 98,
+            "directories": 26,
+            "logicalBytes": 29044,
+            "receipts": 24
+          },
+          {
+            "project": 13,
+            "files": 98,
+            "directories": 26,
+            "logicalBytes": 29044,
+            "receipts": 24
+          },
+          {
+            "project": 14,
+            "files": 98,
+            "directories": 26,
+            "logicalBytes": 29044,
+            "receipts": 24
+          }
+        ]
+      },
+      {
+        "completedCohorts": 7,
+        "receipts": 490,
+        "calls": 490,
+        "realSeconds": 56.6648839,
+        "logicalBytes": 587856,
+        "files": 1990,
+        "directories": 520,
+        "largestRootReceipts": 35,
+        "roots": [
+          {
+            "project": 0,
+            "files": 142,
+            "directories": 37,
+            "logicalBytes": 41893,
+            "receipts": 35
+          },
+          {
+            "project": 1,
+            "files": 142,
+            "directories": 37,
+            "logicalBytes": 41893,
+            "receipts": 35
+          },
+          {
+            "project": 2,
+            "files": 142,
+            "directories": 37,
+            "logicalBytes": 41893,
+            "receipts": 35
+          },
+          {
+            "project": 3,
+            "files": 142,
+            "directories": 37,
+            "logicalBytes": 41893,
+            "receipts": 35
+          },
+          {
+            "project": 4,
+            "files": 142,
+            "directories": 37,
+            "logicalBytes": 41894,
+            "receipts": 35
+          },
+          {
+            "project": 5,
+            "files": 142,
+            "directories": 37,
+            "logicalBytes": 41894,
+            "receipts": 35
+          },
+          {
+            "project": 6,
+            "files": 142,
+            "directories": 37,
+            "logicalBytes": 41894,
+            "receipts": 35
+          },
+          {
+            "project": 7,
+            "files": 142,
+            "directories": 37,
+            "logicalBytes": 41894,
+            "receipts": 35
+          },
+          {
+            "project": 8,
+            "files": 142,
+            "directories": 37,
+            "logicalBytes": 41894,
+            "receipts": 35
+          },
+          {
+            "project": 9,
+            "files": 142,
+            "directories": 37,
+            "logicalBytes": 41894,
+            "receipts": 35
+          },
+          {
+            "project": 10,
+            "files": 114,
+            "directories": 30,
+            "logicalBytes": 33784,
+            "receipts": 28
+          },
+          {
+            "project": 11,
+            "files": 114,
+            "directories": 30,
+            "logicalBytes": 33784,
+            "receipts": 28
+          },
+          {
+            "project": 12,
+            "files": 114,
+            "directories": 30,
+            "logicalBytes": 33784,
+            "receipts": 28
+          },
+          {
+            "project": 13,
+            "files": 114,
+            "directories": 30,
+            "logicalBytes": 33784,
+            "receipts": 28
+          },
+          {
+            "project": 14,
+            "files": 114,
+            "directories": 30,
+            "logicalBytes": 33784,
+            "receipts": 28
+          }
+        ]
+      },
+      {
+        "completedCohorts": 8,
+        "receipts": 560,
+        "calls": 560,
+        "realSeconds": 64.7905368,
+        "logicalBytes": 670546,
+        "files": 2270,
+        "directories": 590,
+        "largestRootReceipts": 40,
+        "roots": [
+          {
+            "project": 0,
+            "files": 162,
+            "directories": 42,
+            "logicalBytes": 47792,
+            "receipts": 40
+          },
+          {
+            "project": 1,
+            "files": 162,
+            "directories": 42,
+            "logicalBytes": 47792,
+            "receipts": 40
+          },
+          {
+            "project": 2,
+            "files": 162,
+            "directories": 42,
+            "logicalBytes": 47792,
+            "receipts": 40
+          },
+          {
+            "project": 3,
+            "files": 162,
+            "directories": 42,
+            "logicalBytes": 47792,
+            "receipts": 40
+          },
+          {
+            "project": 4,
+            "files": 162,
+            "directories": 42,
+            "logicalBytes": 47793,
+            "receipts": 40
+          },
+          {
+            "project": 5,
+            "files": 162,
+            "directories": 42,
+            "logicalBytes": 47793,
+            "receipts": 40
+          },
+          {
+            "project": 6,
+            "files": 162,
+            "directories": 42,
+            "logicalBytes": 47793,
+            "receipts": 40
+          },
+          {
+            "project": 7,
+            "files": 162,
+            "directories": 42,
+            "logicalBytes": 47793,
+            "receipts": 40
+          },
+          {
+            "project": 8,
+            "files": 162,
+            "directories": 42,
+            "logicalBytes": 47793,
+            "receipts": 40
+          },
+          {
+            "project": 9,
+            "files": 162,
+            "directories": 42,
+            "logicalBytes": 47793,
+            "receipts": 40
+          },
+          {
+            "project": 10,
+            "files": 130,
+            "directories": 34,
+            "logicalBytes": 38524,
+            "receipts": 32
+          },
+          {
+            "project": 11,
+            "files": 130,
+            "directories": 34,
+            "logicalBytes": 38524,
+            "receipts": 32
+          },
+          {
+            "project": 12,
+            "files": 130,
+            "directories": 34,
+            "logicalBytes": 38524,
+            "receipts": 32
+          },
+          {
+            "project": 13,
+            "files": 130,
+            "directories": 34,
+            "logicalBytes": 38524,
+            "receipts": 32
+          },
+          {
+            "project": 14,
+            "files": 130,
+            "directories": 34,
+            "logicalBytes": 38524,
+            "receipts": 32
+          }
+        ]
+      },
+      {
+        "completedCohorts": 9,
+        "receipts": 630,
+        "calls": 630,
+        "realSeconds": 72.7055361,
+        "logicalBytes": 753236,
+        "files": 2550,
+        "directories": 660,
+        "largestRootReceipts": 45,
+        "roots": [
+          {
+            "project": 0,
+            "files": 182,
+            "directories": 47,
+            "logicalBytes": 53691,
+            "receipts": 45
+          },
+          {
+            "project": 1,
+            "files": 182,
+            "directories": 47,
+            "logicalBytes": 53691,
+            "receipts": 45
+          },
+          {
+            "project": 2,
+            "files": 182,
+            "directories": 47,
+            "logicalBytes": 53691,
+            "receipts": 45
+          },
+          {
+            "project": 3,
+            "files": 182,
+            "directories": 47,
+            "logicalBytes": 53691,
+            "receipts": 45
+          },
+          {
+            "project": 4,
+            "files": 182,
+            "directories": 47,
+            "logicalBytes": 53692,
+            "receipts": 45
+          },
+          {
+            "project": 5,
+            "files": 182,
+            "directories": 47,
+            "logicalBytes": 53692,
+            "receipts": 45
+          },
+          {
+            "project": 6,
+            "files": 182,
+            "directories": 47,
+            "logicalBytes": 53692,
+            "receipts": 45
+          },
+          {
+            "project": 7,
+            "files": 182,
+            "directories": 47,
+            "logicalBytes": 53692,
+            "receipts": 45
+          },
+          {
+            "project": 8,
+            "files": 182,
+            "directories": 47,
+            "logicalBytes": 53692,
+            "receipts": 45
+          },
+          {
+            "project": 9,
+            "files": 182,
+            "directories": 47,
+            "logicalBytes": 53692,
+            "receipts": 45
+          },
+          {
+            "project": 10,
+            "files": 146,
+            "directories": 38,
+            "logicalBytes": 43264,
+            "receipts": 36
+          },
+          {
+            "project": 11,
+            "files": 146,
+            "directories": 38,
+            "logicalBytes": 43264,
+            "receipts": 36
+          },
+          {
+            "project": 12,
+            "files": 146,
+            "directories": 38,
+            "logicalBytes": 43264,
+            "receipts": 36
+          },
+          {
+            "project": 13,
+            "files": 146,
+            "directories": 38,
+            "logicalBytes": 43264,
+            "receipts": 36
+          },
+          {
+            "project": 14,
+            "files": 146,
+            "directories": 38,
+            "logicalBytes": 43264,
+            "receipts": 36
+          }
+        ]
+      },
+      {
+        "completedCohorts": 10,
+        "receipts": 700,
+        "calls": 700,
+        "realSeconds": 80.5022699,
+        "logicalBytes": 835926,
+        "files": 2830,
+        "directories": 730,
+        "largestRootReceipts": 50,
+        "roots": [
+          {
+            "project": 0,
+            "files": 202,
+            "directories": 52,
+            "logicalBytes": 59590,
+            "receipts": 50
+          },
+          {
+            "project": 1,
+            "files": 202,
+            "directories": 52,
+            "logicalBytes": 59590,
+            "receipts": 50
+          },
+          {
+            "project": 2,
+            "files": 202,
+            "directories": 52,
+            "logicalBytes": 59590,
+            "receipts": 50
+          },
+          {
+            "project": 3,
+            "files": 202,
+            "directories": 52,
+            "logicalBytes": 59590,
+            "receipts": 50
+          },
+          {
+            "project": 4,
+            "files": 202,
+            "directories": 52,
+            "logicalBytes": 59591,
+            "receipts": 50
+          },
+          {
+            "project": 5,
+            "files": 202,
+            "directories": 52,
+            "logicalBytes": 59591,
+            "receipts": 50
+          },
+          {
+            "project": 6,
+            "files": 202,
+            "directories": 52,
+            "logicalBytes": 59591,
+            "receipts": 50
+          },
+          {
+            "project": 7,
+            "files": 202,
+            "directories": 52,
+            "logicalBytes": 59591,
+            "receipts": 50
+          },
+          {
+            "project": 8,
+            "files": 202,
+            "directories": 52,
+            "logicalBytes": 59591,
+            "receipts": 50
+          },
+          {
+            "project": 9,
+            "files": 202,
+            "directories": 52,
+            "logicalBytes": 59591,
+            "receipts": 50
+          },
+          {
+            "project": 10,
+            "files": 162,
+            "directories": 42,
+            "logicalBytes": 48004,
+            "receipts": 40
+          },
+          {
+            "project": 11,
+            "files": 162,
+            "directories": 42,
+            "logicalBytes": 48004,
+            "receipts": 40
+          },
+          {
+            "project": 12,
+            "files": 162,
+            "directories": 42,
+            "logicalBytes": 48004,
+            "receipts": 40
+          },
+          {
+            "project": 13,
+            "files": 162,
+            "directories": 42,
+            "logicalBytes": 48004,
+            "receipts": 40
+          },
+          {
+            "project": 14,
+            "files": 162,
+            "directories": 42,
+            "logicalBytes": 48004,
+            "receipts": 40
+          }
+        ]
+      },
+      {
+        "completedCohorts": 11,
+        "receipts": 770,
+        "calls": 770,
+        "realSeconds": 88.5778118,
+        "logicalBytes": 918686,
+        "files": 3110,
+        "directories": 800,
+        "largestRootReceipts": 55,
+        "roots": [
+          {
+            "project": 0,
+            "files": 222,
+            "directories": 57,
+            "logicalBytes": 65494,
+            "receipts": 55
+          },
+          {
+            "project": 1,
+            "files": 222,
+            "directories": 57,
+            "logicalBytes": 65494,
+            "receipts": 55
+          },
+          {
+            "project": 2,
+            "files": 222,
+            "directories": 57,
+            "logicalBytes": 65494,
+            "receipts": 55
+          },
+          {
+            "project": 3,
+            "files": 222,
+            "directories": 57,
+            "logicalBytes": 65494,
+            "receipts": 55
+          },
+          {
+            "project": 4,
+            "files": 222,
+            "directories": 57,
+            "logicalBytes": 65495,
+            "receipts": 55
+          },
+          {
+            "project": 5,
+            "files": 222,
+            "directories": 57,
+            "logicalBytes": 65495,
+            "receipts": 55
+          },
+          {
+            "project": 6,
+            "files": 222,
+            "directories": 57,
+            "logicalBytes": 65495,
+            "receipts": 55
+          },
+          {
+            "project": 7,
+            "files": 222,
+            "directories": 57,
+            "logicalBytes": 65495,
+            "receipts": 55
+          },
+          {
+            "project": 8,
+            "files": 222,
+            "directories": 57,
+            "logicalBytes": 65495,
+            "receipts": 55
+          },
+          {
+            "project": 9,
+            "files": 222,
+            "directories": 57,
+            "logicalBytes": 65495,
+            "receipts": 55
+          },
+          {
+            "project": 10,
+            "files": 178,
+            "directories": 46,
+            "logicalBytes": 52748,
+            "receipts": 44
+          },
+          {
+            "project": 11,
+            "files": 178,
+            "directories": 46,
+            "logicalBytes": 52748,
+            "receipts": 44
+          },
+          {
+            "project": 12,
+            "files": 178,
+            "directories": 46,
+            "logicalBytes": 52748,
+            "receipts": 44
+          },
+          {
+            "project": 13,
+            "files": 178,
+            "directories": 46,
+            "logicalBytes": 52748,
+            "receipts": 44
+          },
+          {
+            "project": 14,
+            "files": 178,
+            "directories": 46,
+            "logicalBytes": 52748,
+            "receipts": 44
+          }
+        ]
+      },
+      {
+        "completedCohorts": 12,
+        "receipts": 840,
+        "calls": 840,
+        "realSeconds": 96.5138459,
+        "logicalBytes": 1001446,
+        "files": 3390,
+        "directories": 870,
+        "largestRootReceipts": 60,
+        "roots": [
+          {
+            "project": 0,
+            "files": 242,
+            "directories": 62,
+            "logicalBytes": 71398,
+            "receipts": 60
+          },
+          {
+            "project": 1,
+            "files": 242,
+            "directories": 62,
+            "logicalBytes": 71398,
+            "receipts": 60
+          },
+          {
+            "project": 2,
+            "files": 242,
+            "directories": 62,
+            "logicalBytes": 71398,
+            "receipts": 60
+          },
+          {
+            "project": 3,
+            "files": 242,
+            "directories": 62,
+            "logicalBytes": 71398,
+            "receipts": 60
+          },
+          {
+            "project": 4,
+            "files": 242,
+            "directories": 62,
+            "logicalBytes": 71399,
+            "receipts": 60
+          },
+          {
+            "project": 5,
+            "files": 242,
+            "directories": 62,
+            "logicalBytes": 71399,
+            "receipts": 60
+          },
+          {
+            "project": 6,
+            "files": 242,
+            "directories": 62,
+            "logicalBytes": 71399,
+            "receipts": 60
+          },
+          {
+            "project": 7,
+            "files": 242,
+            "directories": 62,
+            "logicalBytes": 71399,
+            "receipts": 60
+          },
+          {
+            "project": 8,
+            "files": 242,
+            "directories": 62,
+            "logicalBytes": 71399,
+            "receipts": 60
+          },
+          {
+            "project": 9,
+            "files": 242,
+            "directories": 62,
+            "logicalBytes": 71399,
+            "receipts": 60
+          },
+          {
+            "project": 10,
+            "files": 194,
+            "directories": 50,
+            "logicalBytes": 57492,
+            "receipts": 48
+          },
+          {
+            "project": 11,
+            "files": 194,
+            "directories": 50,
+            "logicalBytes": 57492,
+            "receipts": 48
+          },
+          {
+            "project": 12,
+            "files": 194,
+            "directories": 50,
+            "logicalBytes": 57492,
+            "receipts": 48
+          },
+          {
+            "project": 13,
+            "files": 194,
+            "directories": 50,
+            "logicalBytes": 57492,
+            "receipts": 48
+          },
+          {
+            "project": 14,
+            "files": 194,
+            "directories": 50,
+            "logicalBytes": 57492,
+            "receipts": 48
+          }
+        ]
+      },
+      {
+        "completedCohorts": 13,
+        "receipts": 910,
+        "calls": 910,
+        "realSeconds": 104.9154535,
+        "logicalBytes": 1084206,
+        "files": 3670,
+        "directories": 940,
+        "largestRootReceipts": 65,
+        "roots": [
+          {
+            "project": 0,
+            "files": 262,
+            "directories": 67,
+            "logicalBytes": 77302,
+            "receipts": 65
+          },
+          {
+            "project": 1,
+            "files": 262,
+            "directories": 67,
+            "logicalBytes": 77302,
+            "receipts": 65
+          },
+          {
+            "project": 2,
+            "files": 262,
+            "directories": 67,
+            "logicalBytes": 77302,
+            "receipts": 65
+          },
+          {
+            "project": 3,
+            "files": 262,
+            "directories": 67,
+            "logicalBytes": 77302,
+            "receipts": 65
+          },
+          {
+            "project": 4,
+            "files": 262,
+            "directories": 67,
+            "logicalBytes": 77303,
+            "receipts": 65
+          },
+          {
+            "project": 5,
+            "files": 262,
+            "directories": 67,
+            "logicalBytes": 77303,
+            "receipts": 65
+          },
+          {
+            "project": 6,
+            "files": 262,
+            "directories": 67,
+            "logicalBytes": 77303,
+            "receipts": 65
+          },
+          {
+            "project": 7,
+            "files": 262,
+            "directories": 67,
+            "logicalBytes": 77303,
+            "receipts": 65
+          },
+          {
+            "project": 8,
+            "files": 262,
+            "directories": 67,
+            "logicalBytes": 77303,
+            "receipts": 65
+          },
+          {
+            "project": 9,
+            "files": 262,
+            "directories": 67,
+            "logicalBytes": 77303,
+            "receipts": 65
+          },
+          {
+            "project": 10,
+            "files": 210,
+            "directories": 54,
+            "logicalBytes": 62236,
+            "receipts": 52
+          },
+          {
+            "project": 11,
+            "files": 210,
+            "directories": 54,
+            "logicalBytes": 62236,
+            "receipts": 52
+          },
+          {
+            "project": 12,
+            "files": 210,
+            "directories": 54,
+            "logicalBytes": 62236,
+            "receipts": 52
+          },
+          {
+            "project": 13,
+            "files": 210,
+            "directories": 54,
+            "logicalBytes": 62236,
+            "receipts": 52
+          },
+          {
+            "project": 14,
+            "files": 210,
+            "directories": 54,
+            "logicalBytes": 62236,
+            "receipts": 52
+          }
+        ]
+      },
+      {
+        "completedCohorts": 14,
+        "receipts": 980,
+        "calls": 980,
+        "realSeconds": 113.7392189,
+        "logicalBytes": 1166966,
+        "files": 3950,
+        "directories": 1010,
+        "largestRootReceipts": 70,
+        "roots": [
+          {
+            "project": 0,
+            "files": 282,
+            "directories": 72,
+            "logicalBytes": 83206,
+            "receipts": 70
+          },
+          {
+            "project": 1,
+            "files": 282,
+            "directories": 72,
+            "logicalBytes": 83206,
+            "receipts": 70
+          },
+          {
+            "project": 2,
+            "files": 282,
+            "directories": 72,
+            "logicalBytes": 83206,
+            "receipts": 70
+          },
+          {
+            "project": 3,
+            "files": 282,
+            "directories": 72,
+            "logicalBytes": 83206,
+            "receipts": 70
+          },
+          {
+            "project": 4,
+            "files": 282,
+            "directories": 72,
+            "logicalBytes": 83207,
+            "receipts": 70
+          },
+          {
+            "project": 5,
+            "files": 282,
+            "directories": 72,
+            "logicalBytes": 83207,
+            "receipts": 70
+          },
+          {
+            "project": 6,
+            "files": 282,
+            "directories": 72,
+            "logicalBytes": 83207,
+            "receipts": 70
+          },
+          {
+            "project": 7,
+            "files": 282,
+            "directories": 72,
+            "logicalBytes": 83207,
+            "receipts": 70
+          },
+          {
+            "project": 8,
+            "files": 282,
+            "directories": 72,
+            "logicalBytes": 83207,
+            "receipts": 70
+          },
+          {
+            "project": 9,
+            "files": 282,
+            "directories": 72,
+            "logicalBytes": 83207,
+            "receipts": 70
+          },
+          {
+            "project": 10,
+            "files": 226,
+            "directories": 58,
+            "logicalBytes": 66980,
+            "receipts": 56
+          },
+          {
+            "project": 11,
+            "files": 226,
+            "directories": 58,
+            "logicalBytes": 66980,
+            "receipts": 56
+          },
+          {
+            "project": 12,
+            "files": 226,
+            "directories": 58,
+            "logicalBytes": 66980,
+            "receipts": 56
+          },
+          {
+            "project": 13,
+            "files": 226,
+            "directories": 58,
+            "logicalBytes": 66980,
+            "receipts": 56
+          },
+          {
+            "project": 14,
+            "files": 226,
+            "directories": 58,
+            "logicalBytes": 66980,
+            "receipts": 56
+          }
+        ]
+      },
+      {
+        "completedCohorts": 15,
+        "receipts": 1050,
+        "calls": 1050,
+        "realSeconds": 121.7311269,
+        "logicalBytes": 1249726,
+        "files": 4230,
+        "directories": 1080,
+        "largestRootReceipts": 75,
+        "roots": [
+          {
+            "project": 0,
+            "files": 302,
+            "directories": 77,
+            "logicalBytes": 89110,
+            "receipts": 75
+          },
+          {
+            "project": 1,
+            "files": 302,
+            "directories": 77,
+            "logicalBytes": 89110,
+            "receipts": 75
+          },
+          {
+            "project": 2,
+            "files": 302,
+            "directories": 77,
+            "logicalBytes": 89110,
+            "receipts": 75
+          },
+          {
+            "project": 3,
+            "files": 302,
+            "directories": 77,
+            "logicalBytes": 89110,
+            "receipts": 75
+          },
+          {
+            "project": 4,
+            "files": 302,
+            "directories": 77,
+            "logicalBytes": 89111,
+            "receipts": 75
+          },
+          {
+            "project": 5,
+            "files": 302,
+            "directories": 77,
+            "logicalBytes": 89111,
+            "receipts": 75
+          },
+          {
+            "project": 6,
+            "files": 302,
+            "directories": 77,
+            "logicalBytes": 89111,
+            "receipts": 75
+          },
+          {
+            "project": 7,
+            "files": 302,
+            "directories": 77,
+            "logicalBytes": 89111,
+            "receipts": 75
+          },
+          {
+            "project": 8,
+            "files": 302,
+            "directories": 77,
+            "logicalBytes": 89111,
+            "receipts": 75
+          },
+          {
+            "project": 9,
+            "files": 302,
+            "directories": 77,
+            "logicalBytes": 89111,
+            "receipts": 75
+          },
+          {
+            "project": 10,
+            "files": 242,
+            "directories": 62,
+            "logicalBytes": 71724,
+            "receipts": 60
+          },
+          {
+            "project": 11,
+            "files": 242,
+            "directories": 62,
+            "logicalBytes": 71724,
+            "receipts": 60
+          },
+          {
+            "project": 12,
+            "files": 242,
+            "directories": 62,
+            "logicalBytes": 71724,
+            "receipts": 60
+          },
+          {
+            "project": 13,
+            "files": 242,
+            "directories": 62,
+            "logicalBytes": 71724,
+            "receipts": 60
+          },
+          {
+            "project": 14,
+            "files": 242,
+            "directories": 62,
+            "logicalBytes": 71724,
+            "receipts": 60
+          }
+        ]
+      },
+      {
+        "completedCohorts": 16,
+        "receipts": 1120,
+        "calls": 1120,
+        "realSeconds": 129.9947773,
+        "logicalBytes": 1332486,
+        "files": 4510,
+        "directories": 1150,
+        "largestRootReceipts": 80,
+        "roots": [
+          {
+            "project": 0,
+            "files": 322,
+            "directories": 82,
+            "logicalBytes": 95014,
+            "receipts": 80
+          },
+          {
+            "project": 1,
+            "files": 322,
+            "directories": 82,
+            "logicalBytes": 95014,
+            "receipts": 80
+          },
+          {
+            "project": 2,
+            "files": 322,
+            "directories": 82,
+            "logicalBytes": 95014,
+            "receipts": 80
+          },
+          {
+            "project": 3,
+            "files": 322,
+            "directories": 82,
+            "logicalBytes": 95014,
+            "receipts": 80
+          },
+          {
+            "project": 4,
+            "files": 322,
+            "directories": 82,
+            "logicalBytes": 95015,
+            "receipts": 80
+          },
+          {
+            "project": 5,
+            "files": 322,
+            "directories": 82,
+            "logicalBytes": 95015,
+            "receipts": 80
+          },
+          {
+            "project": 6,
+            "files": 322,
+            "directories": 82,
+            "logicalBytes": 95015,
+            "receipts": 80
+          },
+          {
+            "project": 7,
+            "files": 322,
+            "directories": 82,
+            "logicalBytes": 95015,
+            "receipts": 80
+          },
+          {
+            "project": 8,
+            "files": 322,
+            "directories": 82,
+            "logicalBytes": 95015,
+            "receipts": 80
+          },
+          {
+            "project": 9,
+            "files": 322,
+            "directories": 82,
+            "logicalBytes": 95015,
+            "receipts": 80
+          },
+          {
+            "project": 10,
+            "files": 258,
+            "directories": 66,
+            "logicalBytes": 76468,
+            "receipts": 64
+          },
+          {
+            "project": 11,
+            "files": 258,
+            "directories": 66,
+            "logicalBytes": 76468,
+            "receipts": 64
+          },
+          {
+            "project": 12,
+            "files": 258,
+            "directories": 66,
+            "logicalBytes": 76468,
+            "receipts": 64
+          },
+          {
+            "project": 13,
+            "files": 258,
+            "directories": 66,
+            "logicalBytes": 76468,
+            "receipts": 64
+          },
+          {
+            "project": 14,
+            "files": 258,
+            "directories": 66,
+            "logicalBytes": 76468,
+            "receipts": 64
+          }
+        ]
+      }
+    ]
+  },
+  "allocation": {
+    "schema": 1,
+    "syntheticActualRunnerReceipts": true,
+    "filesystemMeasurement": "Linux st_blocks*512 and distinct st_dev/st_ino; includes state directories",
+    "retainedReceipts": 1120,
+    "perRootReceiptLimit": 4096,
+    "logicalBytes": 1332486,
+    "allocatedBytesIncludingDirectories": 23244800,
+    "inodesIncludingDirectories": 5660,
+    "files": 4510,
+    "directories": 1150,
+    "roots": [
+      {
+        "project": 0,
+        "files": 322,
+        "directories": 82,
+        "logicalBytes": 95014,
+        "allocatedBytesIncludingDirectories": 1658880,
+        "inodesIncludingDirectories": 404,
+        "retainedReceipts": 80
+      },
+      {
+        "project": 1,
+        "files": 322,
+        "directories": 82,
+        "logicalBytes": 95014,
+        "allocatedBytesIncludingDirectories": 1658880,
+        "inodesIncludingDirectories": 404,
+        "retainedReceipts": 80
+      },
+      {
+        "project": 2,
+        "files": 322,
+        "directories": 82,
+        "logicalBytes": 95014,
+        "allocatedBytesIncludingDirectories": 1658880,
+        "inodesIncludingDirectories": 404,
+        "retainedReceipts": 80
+      },
+      {
+        "project": 3,
+        "files": 322,
+        "directories": 82,
+        "logicalBytes": 95014,
+        "allocatedBytesIncludingDirectories": 1658880,
+        "inodesIncludingDirectories": 404,
+        "retainedReceipts": 80
+      },
+      {
+        "project": 4,
+        "files": 322,
+        "directories": 82,
+        "logicalBytes": 95015,
+        "allocatedBytesIncludingDirectories": 1658880,
+        "inodesIncludingDirectories": 404,
+        "retainedReceipts": 80
+      },
+      {
+        "project": 5,
+        "files": 322,
+        "directories": 82,
+        "logicalBytes": 95015,
+        "allocatedBytesIncludingDirectories": 1658880,
+        "inodesIncludingDirectories": 404,
+        "retainedReceipts": 80
+      },
+      {
+        "project": 6,
+        "files": 322,
+        "directories": 82,
+        "logicalBytes": 95015,
+        "allocatedBytesIncludingDirectories": 1658880,
+        "inodesIncludingDirectories": 404,
+        "retainedReceipts": 80
+      },
+      {
+        "project": 7,
+        "files": 322,
+        "directories": 82,
+        "logicalBytes": 95015,
+        "allocatedBytesIncludingDirectories": 1658880,
+        "inodesIncludingDirectories": 404,
+        "retainedReceipts": 80
+      },
+      {
+        "project": 8,
+        "files": 322,
+        "directories": 82,
+        "logicalBytes": 95015,
+        "allocatedBytesIncludingDirectories": 1658880,
+        "inodesIncludingDirectories": 404,
+        "retainedReceipts": 80
+      },
+      {
+        "project": 9,
+        "files": 322,
+        "directories": 82,
+        "logicalBytes": 95015,
+        "allocatedBytesIncludingDirectories": 1658880,
+        "inodesIncludingDirectories": 404,
+        "retainedReceipts": 80
+      },
+      {
+        "project": 10,
+        "files": 258,
+        "directories": 66,
+        "logicalBytes": 76468,
+        "allocatedBytesIncludingDirectories": 1331200,
+        "inodesIncludingDirectories": 324,
+        "retainedReceipts": 64
+      },
+      {
+        "project": 11,
+        "files": 258,
+        "directories": 66,
+        "logicalBytes": 76468,
+        "allocatedBytesIncludingDirectories": 1331200,
+        "inodesIncludingDirectories": 324,
+        "retainedReceipts": 64
+      },
+      {
+        "project": 12,
+        "files": 258,
+        "directories": 66,
+        "logicalBytes": 76468,
+        "allocatedBytesIncludingDirectories": 1331200,
+        "inodesIncludingDirectories": 324,
+        "retainedReceipts": 64
+      },
+      {
+        "project": 13,
+        "files": 258,
+        "directories": 66,
+        "logicalBytes": 76468,
+        "allocatedBytesIncludingDirectories": 1331200,
+        "inodesIncludingDirectories": 324,
+        "retainedReceipts": 64
+      },
+      {
+        "project": 14,
+        "files": 258,
+        "directories": 66,
+        "logicalBytes": 76468,
+        "allocatedBytesIncludingDirectories": 1331200,
+        "inodesIncludingDirectories": 324,
+        "retainedReceipts": 64
+      }
+    ],
+    "limits": "No receipt archival performed. Excludes broker database, workspaces, backups, logs, filesystem metadata outside st_blocks, and untested longer-run growth."
+  }
+}
