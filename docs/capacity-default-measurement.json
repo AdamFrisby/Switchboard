@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "settings": "unchanged defaults",
+  "synthetic": true,
+  "realTimeSeconds": 43.9190967,
+  "fixture": "sequential trusted QueueStore APIs and real SQLite IO; accelerated expiry clock; not HTTP/model or sustained-performance SLA",
+  "results": [
+    {
+      "scenario": "70-hourly-workers-15-projects-two-requests-daily-manager",
+      "completedHours": 29,
+      "acceptedApprovals": 4096,
+      "stopStage": "request-decide",
+      "stopCode": "policy_capacity",
+      "realSeconds": 25.4572358,
+      "completedCohortP50Ms": 840.9995,
+      "completedCohortP95Ms": 1047.3822,
+      "storage": {
+        "databaseBytes": 10399744,
+        "walBytes": 0,
+        "pages": 2539,
+        "freePages": 0,
+        "rows": {
+          "sessions": 2102,
+          "session_profiles": 2100,
+          "manager_scopes": 30,
+          "connection_requests": 4096,
+          "managed_routes": 176,
+          "messages": 2030,
+          "outbox": 0,
+          "audit": 18545,
+          "subscriptions": 0
+        },
+        "policyJsonBytes": 2238149
+      }
+    },
+    {
+      "scenario": "terminal-binding-retention",
+      "acceptedBindings": 10000,
+      "stopCode": "policy_capacity",
+      "realSeconds": 18.0881131,
+      "storage": {
+        "databaseBytes": 5873664,
+        "walBytes": 0,
+        "pages": 1434,
+        "freePages": 0,
+        "rows": {
+          "sessions": 10001,
+          "session_profiles": 10000,
+          "manager_scopes": 0,
+          "connection_requests": 0,
+          "managed_routes": 0,
+          "messages": 0,
+          "outbox": 0,
+          "audit": 30003,
+          "subscriptions": 0
+        },
+        "policyJsonBytes": 96
+      }
+    },
+    {
+      "scenario": "manager-scope-capacity",
+      "acceptedScopes": 256,
+      "stopCode": "policy_capacity",
+      "storage": {
+        "databaseBytes": 303104,
+        "walBytes": 0,
+        "pages": 74,
+        "freePages": 0,
+        "rows": {
+          "sessions": 1,
+          "session_profiles": 0,
+          "manager_scopes": 256,
+          "connection_requests": 0,
+          "managed_routes": 0,
+          "messages": 0,
+          "outbox": 0,
+          "audit": 259,
+          "subscriptions": 0
+        },
+        "policyJsonBytes": 53746
+      }
+    },
+    {
+      "scenario": "one-manager-fifteen-scope-callbacks-storage-only",
+      "acceptedCallbacks": 4,
+      "requestedCallbacks": 15,
+      "stopCode": "backpressure",
+      "verificationTransportExercised": false,
+      "externalCallbacks": 0,
+      "storage": {
+        "databaseBytes": 303104,
+        "walBytes": 0,
+        "pages": 74,
+        "freePages": 0,
+        "rows": {
+          "sessions": 1,
+          "session_profiles": 0,
+          "manager_scopes": 256,
+          "connection_requests": 0,
+          "managed_routes": 0,
+          "messages": 0,
+          "outbox": 0,
+          "audit": 263,
+          "subscriptions": 4
+        },
+        "policyJsonBytes": 53746
+      }
+    }
+  ],
+  "expectedDefaultPolicyBaseline": "25918eaa42939ed80fb9bcbeff0bdd965d93c3de",
+  "recordedOn": "2026-10-02"
+}
