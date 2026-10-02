@@ -7,8 +7,9 @@ model until the explicit `launch` command. No hand-edited JSON is required.
 
 Use one stable operator-owned state directory per configured worker profile. Keep it, the broker
 database and the selected Copilot executable outside the actual worker workspace. Symbolic links
-are refused in these paths; select the resolved real executable rather than an npm symlink. State
-directories/files must be owner-only. New state uses private modes; existing modes are never changed.
+are refused in these paths; select the resolved real executable rather than an npm symlink.
+Known `npm-loader.js` shims are rejected explicitly; use the [native platform binary](copilot-native.md#select-the-actual-native-executable).
+State directories/files must be owner-only. New state uses private modes; existing modes are never changed.
 The operator must prevent untrusted processes from altering the state or database. This is not a
 sandbox against another process with the same OS privileges.
 

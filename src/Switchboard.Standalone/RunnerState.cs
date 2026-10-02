@@ -39,7 +39,7 @@ internal sealed class RunnerState
     {
         if (!OperatingSystem.IsLinux()) throw Error("runner_platform", "This runner currently supports Linux only");
         root = FullPath(root); database = FullPath(database); copilot = FullPath(copilot);
-        ExistingFile(database); ExistingFile(copilot);
+        ExistingFile(database); NativeCopilotOptions.RejectKnownNpmLoader(copilot); ExistingFile(copilot);
         var endpoint = new Uri(broker, UriKind.Absolute);
         if (!NativeCopilotOptions.LiteralLoopback(endpoint) || endpoint.AbsolutePath != "/mcp" || endpoint.AbsoluteUri.Length > 1024)
             throw Error("runner_endpoint", "Use exact /mcp on a literal loopback HTTP endpoint");

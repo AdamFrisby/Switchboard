@@ -2,6 +2,27 @@
 
 Verified with official Copilot CLI **1.0.89 on Linux**, using only deterministic loopback model responses. This is distinct from the ACP proof and from the unsuccessful OpenRouter attempts. No live-model success is claimed.
 
+## Select the actual native executable
+
+The tested Linux x64 npm installation contains both a JavaScript entry-point shim and the official
+native binary. Use the binary for this inherited-descriptor launcher. For an existing approved global
+installation, discover its package root without changing it:
+
+```sh
+COPILOT_PACKAGES="$(npm root -g)"
+COPILOT_NATIVE="$COPILOT_PACKAGES/@github/copilot-linux-x64/copilot"
+"$COPILOT_NATIVE" --version
+```
+
+For an isolated installation, substitute that installation's `node_modules` directory. The verified
+version is `1.0.89`; an official standalone Linux x64 binary is also an appropriate executable form.
+Do not use `node_modules/.bin/copilot` or its resolved `@github/copilot/npm-loader.js` target here.
+The pinned loader re-spawns the native executable with `stdio: inherit` and does not explicitly
+forward the extra anonymous-pipe descriptor. A shim attempt produced no local provider request;
+the direct native binary passed. Known `npm-loader.js` paths, including final symlink targets, now
+fail early with `native_executable_wrapper`, before runner configuration/adoption or model launch.
+This does not attest arbitrary wrappers or establish other versions/platforms as compatible.
+
 ## Verified native paths
 
 Run the quota-independent native lifecycle and real MCP checks:
@@ -62,7 +83,21 @@ Opt-in exposes the session's owner-issued authority, not a client-side restricti
 
 A manager should inspect `switchboard_management_scopes`, then `switchboard_approval_requests` for its intended scope, and pass the exact returned request ID, fingerprint and policy revision to `switchboard_decide_connection`. Request descriptions are untrusted; they cannot authorize extra recipients, cross-project relationships, self-expansion or further delegation. Normal successful exit ends the manager's access while its previously approved routes retain their original deadlines. Security revocation or owner revocation of the delegation cancels those derived routes and unprocessed messages.
 
-The new opt-in is tested with a fake native executable and the actual local MCP broker, including a scoped approval and normal exit. The previously verified real Copilot 1.0.89 messaging lifecycle remains separate evidence; the nine-tool manager workflow has not yet been rerun against an installed real Copilot binary. It does not add management tools to the generic standalone terminal client or experimental Codex bridge, and it does not automatically wake a manager when a new approval request arrives.
+The opt-in is tested both with a fake executable and the actual official Copilot 1.0.89 Linux x64
+binary. The real-client check exposes exactly nine tools, exercises all four management tools,
+approves/replays/revokes an exact route, and proves another approval retains its original deadline
+after normal manager exit until explicit owner revocation. Fourteen checks pass with seven scripted
+loopback provider requests, zero external model calls and no provider credentials. Reproduce from the source checkout with:
+
+```sh
+python3 scripts/copilot_manager_journey.py --copilot "$COPILOT_NATIVE" --dotnet /absolute/path/to/dotnet
+```
+
+The fixture creates only synthetic sessions and cleans up every owned process. It reuses local
+HTTP/process helpers; it never instantiates the external-provider guard or accesses its admission
+ledger. This validates real native-client/tool compatibility, not model judgment, a hosted wake,
+or the saved runner's real-client worker path. It adds no management tools to the generic standalone
+terminal client or experimental Codex bridge and does not automatically wake a sleeping manager.
 
 
 ## Operator acceptance walkthrough

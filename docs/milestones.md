@@ -2,7 +2,7 @@
 
 ## Current 1.0 work: 2026-10-02
 
-The current Release validation passes 624 broker specifications and 239 standalone assertions;
+The current Release validation passes 624 broker specifications and 243 standalone assertions;
 the latest full official-SDK process journey passed 59 assertions plus expected protocol errors.
 These are local synthetic results, not hosted CI or a production SLA.
 
@@ -45,9 +45,12 @@ Implemented since the early milestones below:
   leases and dedupe, then proves the old checked snapshot can only recover with historical authority
   quarantined. See [the exact versions, artifact hashes and reproduction](upgrade-recovery.md)
 
-The native nine-tool manager path is tested with a fake executable and the actual broker. Earlier
-real Copilot 1.0.89 deterministic-provider evidence below covers its five-tool messaging lifecycle.
-No new live model inference, real grants, deployment or visibility change is implied.
+The native nine-tool manager path also passes 14 checks with the official Copilot 1.0.89 Linux x64
+binary and actual broker. Seven deterministic loopback provider responses exercise all four
+management tools, exact approval/replay/revocation and normal Close preserving another bounded grant.
+The npm-loader shim is refused early; use the documented actual native binary. The saved runner's
+real-client worker path and hosted approval wake remain separate gates. No live model inference,
+real grants, deployment or visibility change is implied.
 
 The current suite also exercises 70 synthetic workers across 15 trusted projects and three harness
 labels, plus a separately scoped manager. It makes 372 actual MCP tool calls, with eight concurrent
@@ -59,7 +62,7 @@ sustained-throughput benchmark or a production service-level guarantee. All inpu
 `tests/Switchboard.Specs/FleetAcceptanceCases.cs` and run with the normal broker suite.
 
 The CLI-first trusted preparation/approval/launch workflow is now reproducible with synthetic
-clients. Remaining 1.0 gates include real-client manager and Events acceptance, production callback DNS/address-selection and deployment TLS tests, failure/upgrade/recovery
+clients. Remaining 1.0 gates include saved-runner real-worker and hosted Events acceptance, production callback DNS/address-selection and deployment TLS tests, failure/upgrade/recovery
 operations, and operating limits demonstrated at the intended team workload. Active long-lived
 sessions can still pin old conversations; session/audit archival is separate. A normal snapshot
 restore must not re-enable credentials or routes revoked since the backup.

@@ -53,3 +53,11 @@ A separate [one-shot diagnostic guard](copilot-live-probe.md) provides offline p
 The separately authorized one-shot OpenRouter attempt returned a redacted upstream transport failure and retained an ambiguous, non-retryable admission. It did not establish real-provider inference compatibility; see the recorded outcome in the guard guide.
 
 The [native CLI guide](copilot-native.md) separately verifies normal `copilot -p` session identity and a real MCP call using anonymous-pipe configuration. This does not rely on ACP and does not replace the native UI. The first supported-launcher target is fresh single-session prompt mode; interactive switching and inherited subagents remain outside its identity guarantee.
+
+On 2026-10-02, the pinned official native Linux x64 binary also passed 14 nine-tool manager checks
+with seven deterministic local provider responses. All four scoped management tools were exercised;
+normal manager exit preserved an approved route until explicit owner revocation. Current isolated
+installation/advisory evidence is in [the test-tool record](copilot-test-install.json). Registry signature
+verification reported no invalid/missing signatures, and npm audit listed zero vulnerabilities.
+The ordinary npm JavaScript loader is outside the supported extra-descriptor path; select the
+[actual native executable](copilot-native.md#select-the-actual-native-executable).

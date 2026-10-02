@@ -1,0 +1,45 @@
+{
+  "checkedAt": "2026-10-02T04:41:05.279764+00:00",
+  "scope": "Optional isolated cloud test tool; no repository runtime dependency, provider credentials or real inference",
+  "officialInstall": "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli",
+  "officialRelease": "https://github.com/github/copilot-cli/releases/tag/v1.0.89",
+  "nodeVersion": "24.19.0",
+  "npmVersion": "11.9.0",
+  "installScriptsEnabled": false,
+  "installedPackages": [
+    {
+      "version": "1.0.89",
+      "resolved": "https://registry.npmjs.org/@github/copilot/-/copilot-1.0.89.tgz",
+      "integrity": "sha512-n91AC6rhWOYM2xmXi5eFq/elempGiHHlYviSYUPETj14bHy+bjLYdmn8OzpiIuYnv6d80xmXQ/t9OTBfmG5Ugg==",
+      "name": "@github/copilot"
+    },
+    {
+      "version": "1.0.89",
+      "resolved": "https://registry.npmjs.org/@github/copilot-linux-x64/-/copilot-linux-x64-1.0.89.tgz",
+      "integrity": "sha512-wkF+uILxEncP3HI6+ZhK4draB7UVuk043Emx3MGOtdbuS9Ug29w2wKCVdKafIAnc/wj27x32uItBPgv3K5WUug==",
+      "name": "@github/copilot-linux-x64"
+    },
+    {
+      "version": "2.1.2",
+      "resolved": "https://registry.npmjs.org/detect-libc/-/detect-libc-2.1.2.tgz",
+      "integrity": "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==",
+      "name": "detect-libc"
+    }
+  ],
+  "registrySignatureCheck": {
+    "exitCode": 0,
+    "invalid": [],
+    "missing": []
+  },
+  "advisoryCheck": {
+    "exitCode": 0,
+    "vulnerabilities": 0
+  },
+  "nativeBinarySha256": "4aeb1afad709a44b4e201e1b228c01418d01ab88b13aaad61ea8123a8beca017",
+  "installLockSha256": "89738dea961132526420d1fd1bf84ca57148e6063d4ec227bd7e0ecf44a94133",
+  "nativeManagerChecks": 14,
+  "scriptedLoopbackProviderRequests": 7,
+  "externalModelCalls": 0,
+  "hostedWakeVerified": false,
+  "knownUnsupportedEntrypoint": "@github/copilot/npm-loader.js; use the actual platform binary for the extra inherited descriptor"
+}

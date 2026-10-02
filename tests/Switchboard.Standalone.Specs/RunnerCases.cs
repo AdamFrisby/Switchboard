@@ -29,6 +29,15 @@ internal static class RunnerCases
         try
         {
             var f = new Fixture(root, "basic"); var runner = f.Configure();
+            var npmLoader = Path.Combine(f.Root, "npm-loader.js"); File.WriteAllText(npmLoader, "synthetic known-wrapper fixture; never executed");
+            var loaderLink = Path.Combine(f.Root, "copilot-shim"); File.CreateSymbolicLink(loaderLink, npmLoader);
+            await Denied(() => { RunnerState.Configure(Path.Combine(f.Root, "wrapper-state"), f.Database, f.Endpoint, npmLoader, "worker"); return Task.CompletedTask; },
+                "native_executable_wrapper", "known npm loader is rejected before runner state or session preparation");
+            Check(!Directory.Exists(Path.Combine(f.Root, "wrapper-state")), "wrapper rejection writes no runner state");
+            foreach (var path in new[] { npmLoader, loaderLink })
+                await Denied(() => { _ = new NativeCopilotOptions(path, new TrustedLaunch("synthetic-worker", f.Workspace), f.Worker,
+                    Fixture.Credential, new Uri(f.Endpoint), "synthetic", new Dictionary<string, string>()); return Task.CompletedTask; },
+                    "native_executable_wrapper", "native admission rejects direct or symlinked npm wrapper before adoption");
             Check(runner.Configuration.Version == 1 && runner.Configuration.Profile.Profile.Workspace == f.Workspace &&
                 f.Store.ListSessions().Count == 1 && f.Store.PolicyStatus().Requests == 0,
                 "configure freezes trusted profile and grants/registers nothing");

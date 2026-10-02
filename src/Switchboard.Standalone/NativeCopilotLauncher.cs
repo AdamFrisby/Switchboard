@@ -36,6 +36,7 @@ public sealed class NativeCopilotOptions
         if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("The native launcher currently requires Linux inherited file descriptors");
         if (string.IsNullOrWhiteSpace(executablePath) || !Path.IsPathFullyQualified(executablePath) || executablePath.Any(char.IsControl))
             throw Invalid("An absolute, explicitly approved Copilot executable is required");
+        RejectKnownNpmLoader(executablePath);
         if (!Guid.TryParseExact(sessionId, "D", out var id) || id == Guid.Empty || id.ToString("D") != sessionId)
             throw Invalid("A canonical lowercase nonempty UUID is required for a fresh native session");
         if (credential is null || credential.Length is < 24 or > 512 || credential.Any(char.IsControl))
@@ -100,6 +101,14 @@ public sealed class NativeCopilotOptions
         return copy;
     }
     private static BridgeException Invalid(string message) => new("invalid_native_options", message);
+    internal static void RejectKnownNpmLoader(string executablePath)
+    {
+        var file = new FileInfo(executablePath);
+        if (file.LinkTarget is not null) file = new FileInfo(file.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? executablePath);
+        if (string.Equals(file.Name, "npm-loader.js", StringComparison.Ordinal))
+            throw new BridgeException("native_executable_wrapper",
+                "The selected executable resolves to the npm-loader.js wrapper, which does not provide the supported extra-descriptor handoff. Select the official Linux binary inside @github/copilot-linux-x64/copilot from the same approved installation. See docs/copilot-native.md.");
+    }
     public override string ToString() => $"Native Copilot fresh prompt ({SessionId})";
 }
 
