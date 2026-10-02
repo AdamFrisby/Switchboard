@@ -1,0 +1,34 @@
+{
+  "syntheticStorageShapesOnly": true,
+  "filesAreValidRunnerState": false,
+  "sampleReceipts": 256,
+  "filesPerCompletedReceipt": 4,
+  "logicalBytes": 256402,
+  "allocatedBytesIncludingReceiptDirectories": 5242880,
+  "inodesIncludingReceiptDirectories": 1280,
+  "bytesPerReceipt": 1001.5703125,
+  "allocatedBytesPerReceipt": 20480.0,
+  "long32RecipientIntentBytes": 135455,
+  "recordByteCeiling": 65536,
+  "projections": [
+    {
+      "receiptsPerWorkerHour": 1,
+      "totalReceipts30Days": 50400,
+      "logicalBytesProjected": 50479144,
+      "allocatedBytesProjected": 1032192000,
+      "inodesProjected": 252000,
+      "singleRoot65536CapDays": 39.00952380952381,
+      "evenlyDistributed15RootsMaximumReceipts": 3360
+    },
+    {
+      "receiptsPerWorkerHour": 2,
+      "totalReceipts30Days": 100800,
+      "logicalBytesProjected": 100958288,
+      "allocatedBytesProjected": 2064384000,
+      "inodesProjected": 504000,
+      "singleRoot65536CapDays": 19.504761904761907,
+      "evenlyDistributed15RootsMaximumReceipts": 6720
+    }
+  ],
+  "limits": "Filesystem-dependent projection; excludes config, parent directories, logs, backups and filesystem metadata outside st_blocks. Missing/unknown launch receipts are never removed."
+}

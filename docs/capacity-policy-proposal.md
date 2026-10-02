@@ -37,6 +37,10 @@ with two, about 29 hours. Ten thousand bindings last about 143 full 70-worker co
 The already measured callback limit also prevents one manager from watching 15 scopes, regardless of
 remaining queue space. Wider workspace/harness separation can require more than one scope per project.
 
+The follow-on [isolated prototype](capacity-prototype.md) tests these proposals without changing
+the product. It has already invalidated the 256 MiB audit-admission candidate for the combined
+maximum-fan-out 30-day projection; no fleet preset is ready to enable.
+
 ## Recommended first implementation
 
 Add an **explicit owner-only operational-capacity configuration** to the existing SQLite store.
