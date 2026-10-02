@@ -1,8 +1,8 @@
 # Milestones
 
-## Current 1.0 work: 2026-10-01
+## Current 1.0 work: 2026-10-02
 
-The current Release validation passes 586 broker specifications and 203 standalone assertions;
+The current Release validation passes 592 broker specifications and 203 standalone assertions;
 the latest full official-SDK process journey passed 59 assertions plus expected protocol errors.
 These are local synthetic results, not hosted CI or a production SLA.
 
@@ -19,7 +19,8 @@ Implemented since the early milestones below:
 - Scoped approval-request MCP Events using the existing signed durable outbox, with transactional
   migration and current authority/recovery checks. Sixteen real loopback HTTPS/MCP checks cover
   signed verification, 503 retry, accepted-before-completion restart and manager read/decision;
-  real hosted manager wake remains untested
+  real hosted manager wake remains untested. Operator active-subscription counts now exclude
+  revoked or invalidated approval scopes while retaining independent inbox subscriptions
 - Preview-first logical payload scrubbing, plus whole retired-conversation compaction that retains
   identity/token tombstones and metadata needed by any active participant
 - Checked backup-only SQLite/WAL snapshots and read-only digest/integrity diagnostics; the current

@@ -7,6 +7,20 @@ internal static class ApprovalEventCases
     internal static void Run(Action<bool, string> check, string root)
     {
         void Check(bool ok, string label) => check(ok, "approval wake: " + label);
+        var status = new Fixture(root, "subscription-status"); status.Subscribe();
+        status.Queue.SaveVerifiedSubscription("manager", Fixture.Url + "/inbox", Fixture.Secret, status.Deadline, status.Protector);
+        Check(status.Queue.Overview().ActiveSubscriptions == 2, "operator status counts valid inbox and approval subscriptions separately");
+        status.Queue.RevokeManagerScope("scope");
+        Check(status.Queue.Overview().ActiveSubscriptions == 1, "revoked scope is excluded from active subscription count without hiding the valid inbox subscription");
+        status.Reopen();
+        Check(status.Queue.Overview().ActiveSubscriptions == 1, "restart cannot count retained revoked-scope configuration as active wake authority");
+        status.Queue.CreateManagerScope(new("replacement-scope", "manager", "manager-principal", "writers", ["readers"], status.Deadline, 600), status.Revision);
+        status.Queue.SaveVerifiedSubscription("manager", Fixture.Url + "/replacement", Fixture.Secret, status.Deadline, status.Protector, "replacement-scope");
+        Check(status.Queue.Overview().ActiveSubscriptions == 2, "fresh explicitly delegated scope can count its own independently verified subscription");
+        status.Queue.PutWorkerProfile(new("readers", "synthetic", "p", "/changed"), status.Revision);
+        Check(status.Queue.Overview().ActiveSubscriptions == 1, "profile invalidation removes approval wake authority from operator counts");
+        status.Queue.CloseSession("manager");
+        Check(status.Queue.Overview().ActiveSubscriptions == 0, "manager Close removes all of its active callbacks");
         var f = new Fixture(root, "durable");
         var first = f.Request("first");
         var id = f.Subscribe();

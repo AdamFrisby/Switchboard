@@ -102,6 +102,12 @@ dotnet "$BROKER_DLL" admin "$DB" bootstrap /operator-owned/initial-policy.json
 
 A policy contains `sessions` (`id`, `harness`, `project`, `workspace`, `tokenHash`, `expiresAt`), explicit `routes` (`sender`, `recipient`) and optional `revoke` IDs. Import is atomic and only applies to an empty registry; any invalid binding/route rolls back every grant. Once configured, use explicit operator commands. The old `Switchboard__Policy` server setting is now an optional one-time bootstrap: it is ignored after any session exists. Restarting never replays old grants or requires an obsolete/expired bootstrap file.
 
+`status` counts unexpired subscriptions whose owner is active. Approval subscriptions also require
+a currently valid manager scope; revoked/expired/profile-invalidated scope configuration is retained
+for recovery but is not counted as active. Inbox subscriptions are unaffected by a separate approval
+scope revocation. These counts describe current authorization, not callback reachability; inspect
+`eventDeliveries` for received, pending, leased, cancelled or dead transport outcomes.
+
 ## Operational limits and backup
 
 MCP exposes messaging and explicitly owner-delegated connection-approval tools. Registration, profile/ceiling changes, delegation creation, raw route editing, handover and retention remain on the trusted local operator surface. There is no unrestricted HTTP administration endpoint. Protect database access accordingly. Defaults, retry/retention limits and delivery semantics are in [architecture](architecture.md). At the retained-record cap, new sends fail with backpressure instead of deleting dedupe history silently. Use the preview-first payload and retired-conversation controls in [retention](retention.md); keep session/token tombstones and plan session/audit archival before sustained production load.

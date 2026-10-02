@@ -219,7 +219,7 @@ internal static class CallbackTransportCases
             queue!.CreateManagerScope(new("verification-race", "manager", "synthetic-manager-principal", "worker", ["recipient"], expiry), queue.PolicyStatus().Revision);
             duringVerification = () => queue.RevokeManagerScope("verification-race");
             var lostAuthority = await Rpc("events/subscribe", Subscription("verification-race"));
-            Check(lostAuthority.TryGetProperty("error", out _) && queue.Overview().ActiveSubscriptions == 1,
+            Check(lostAuthority.TryGetProperty("error", out _) && queue.Overview().ActiveSubscriptions == 0,
                 "scope revoked during actual verification round-trip cannot create its requested subscription");
         }
         finally { await StopBroker(); await callback.StopAsync(CancellationToken.None); }

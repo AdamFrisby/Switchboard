@@ -96,9 +96,36 @@ public sealed partial class QueueStore
             (int)Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE revoked=0 AND closed=0 AND expires_at>$now", ("$now", Now)),
             (int)Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE revoked=0 AND closed=0 AND expires_at<=$now", ("$now", Now)),
             (int)Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE revoked=1"), messages, events,
-            (int)Scalar<long>(db, tx, "SELECT count(*) FROM subscriptions u JOIN sessions s ON s.id=u.owner WHERE u.active=1 AND u.expires_at>$now AND s.revoked=0 AND s.closed=0 AND s.expires_at>$now", ("$now", Now)),
+            ActiveSubscriptionCount(db, tx),
             (int)Scalar<long>(db, tx, "SELECT count(*) FROM sessions WHERE revoked=0 AND closed=1"));
         tx.Commit(); return overview;
+    }
+    private int ActiveSubscriptionCount(SqliteConnection db, SqliteTransaction tx)
+    {
+        var candidates = new List<(string Owner, string Event, string? Scope)>();
+        using (var command = Command(db, tx, """
+            SELECT u.owner,u.event_name,u.scope_id FROM subscriptions u JOIN sessions s ON s.id=u.owner
+            WHERE u.active=1 AND u.expires_at>$now AND s.revoked=0 AND s.closed=0 AND s.expires_at>$now
+            """, ("$now", Now)))
+        using (var reader = command.ExecuteReader()) while (reader.Read())
+            candidates.Add((reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2)));
+        var scopes = new Dictionary<(string Owner, string Scope), bool>(); var count = 0;
+        foreach (var candidate in candidates)
+        {
+            if (candidate.Event == EventsEndpoint.EventName && candidate.Scope is null) { count++; continue; }
+            if (candidate.Event != EventsEndpoint.ApprovalEventName || candidate.Scope is null) continue;
+            var key = (candidate.Owner, candidate.Scope);
+            if (!scopes.TryGetValue(key, out var available))
+            {
+                // Same write transaction and authority checker as the Events path. Cache only
+                // within this snapshot so multiple URLs do not repeat identical scope validation.
+                try { _ = RequireManager(db, tx, candidate.Owner, candidate.Scope); available = true; }
+                catch (SwitchboardException error) when (error.Code is "management_denied" or "unauthorized") { available = false; }
+                scopes.Add(key, available);
+            }
+            if (available) count++;
+        }
+        return count;
     }
     private static Dictionary<string, long> Counts(SqliteConnection db, SqliteTransaction tx, string sql)
     {
