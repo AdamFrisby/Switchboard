@@ -12,6 +12,10 @@ cd "$ROOT"
 "$DOTNET" build Switchboard.slnx --configuration Release --no-restore --disable-build-servers -m:1 -p:BuildInParallel=false -p:UseSharedCompilation=false
 "$DOTNET" run --project tests/Switchboard.Specs --configuration Release --no-build
 "$DOTNET" run --project tests/Switchboard.Standalone.Specs --configuration Release --no-build
+case "$(uname -sm)" in
+  "Linux x86_64") "$DOTNET" run --project tests/Switchboard.Specs --configuration Release --no-build -- --storage-failure-check ;;
+  *) echo 'Storage-failure child-process fixture not run: Linux x64 is required.' ;;
+esac
 case "${1:-}" in
   --journey) "$DOTNET" run --project tests/Switchboard.EndToEnd --configuration Release --no-build -- --dotnet "$(command -v "$DOTNET")" ;;
   "") ;;

@@ -56,28 +56,37 @@ public sealed partial class QueueStore
             // One handle supplies every byte used below. SQLite never opens the original pathname.
             // The expected digest authenticates the operator's selected artifact, not its filename.
             string sourceDigest;
-            using (var input = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read))
+            try
             {
-                var length = input.Length;
-                if (length is < 512 or > 8L * 1024 * 1024 * 1024)
-                    throw new SwitchboardException("invalid_snapshot", "Recovery supports standalone snapshots of 512 bytes through 8 GiB");
-                var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Share = FileShare.None };
-                if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-                using var output = new FileStream(staging, options); created = true;
-                using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                var buffer = new byte[128 * 1024]; long remaining = length;
-                while (remaining > 0)
+                using (var input = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    var read = input.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
-                    if (read == 0) throw new SwitchboardException("snapshot_changed", "Snapshot changed during capture");
-                    digest.AppendData(buffer, 0, read); output.Write(buffer, 0, read); remaining -= read;
+                    var length = input.Length;
+                    if (length is < 512 or > 8L * 1024 * 1024 * 1024)
+                        throw new SwitchboardException("invalid_snapshot", "Recovery supports standalone snapshots of 512 bytes through 8 GiB");
+                    var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Share = FileShare.None };
+                    if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                    using var output = new FileStream(staging, options); created = true;
+                    using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                    var buffer = new byte[128 * 1024]; long remaining = length;
+                    while (remaining > 0)
+                    {
+                        var read = input.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
+                        if (read == 0) throw new SwitchboardException("snapshot_changed", "Snapshot changed during capture");
+                        digest.AppendData(buffer, 0, read); output.Write(buffer, 0, read); remaining -= read;
+                    }
+                    if (input.Length != length || input.ReadByte() != -1)
+                        throw new SwitchboardException("snapshot_changed", "Snapshot changed during capture");
+                    sourceDigest = Convert.ToHexString(digest.GetHashAndReset());
+                    if (!string.Equals(sourceDigest, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                        throw new SwitchboardException("snapshot_digest_mismatch", "Snapshot does not match the saved SHA256 digest");
+                    output.Flush(flushToDisk: true);
                 }
-                if (input.Length != length || input.ReadByte() != -1)
-                    throw new SwitchboardException("snapshot_changed", "Snapshot changed during capture");
-                sourceDigest = Convert.ToHexString(digest.GetHashAndReset());
-                if (!string.Equals(sourceDigest, expectedSha256, StringComparison.OrdinalIgnoreCase))
-                    throw new SwitchboardException("snapshot_digest_mismatch", "Snapshot does not match the saved SHA256 digest");
-                output.Flush(flushToDisk: true);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                // Capture buffer bounds are known valid. .NET Unix can surface EFBIG as an
+                // argument error, including a buffered write deferred to Flush or Dispose.
+                throw new SwitchboardException("recovery_failed", "Snapshot capture exceeded the destination file-size limit; no destination was published. Check local storage limits before retrying.");
             }
             var at = (clock ?? TimeProvider.System).GetUtcNow().ToUnixTimeSeconds();
             var recovery = "recovery_" + Guid.NewGuid().ToString("N");

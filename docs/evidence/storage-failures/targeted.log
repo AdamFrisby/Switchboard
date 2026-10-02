@@ -1,0 +1,32 @@
+PASS storage failure: actual SQLite page ceiling returns SQLITE_FULL without filling filesystem
+PASS storage failure: failed send rolls back message, outbox, audit and capacity charges together
+PASS storage failure: failed transaction leaves no dedupe tombstone claiming acceptance
+PASS storage failure: after removing the disposable fault, exact frozen retry accepts once and old work survives
+PASS storage failure: reopened storage passes integrity and foreign-key checks after SQLITE_FULL
+PASS storage failure: valid512-byte-page snapshot has a final buffered capture chunk below4KiB
+PASS storage failure: backup-io reports bounded failure after a real process file-size write refusal
+PASS storage failure: backup-io publishes no destination and preserves original input bytes
+PASS storage failure: backup-io cleans only its failed private staging file
+PASS storage failure: same unused backup destination can recover after transient write failure
+PASS storage failure: recovery-io reports bounded failure after a real process file-size write refusal
+PASS storage failure: recovery-io publishes no destination and preserves original input bytes
+PASS storage failure: recovery-io cleans only its failed private staging file
+PASS storage failure: recovery retry publishes only fully quarantined authority
+PASS storage failure: recovery-buffered-io reports bounded failure after a real process file-size write refusal
+PASS storage failure: recovery-buffered-io publishes no destination and preserves original input bytes
+PASS storage failure: recovery-buffered-io cleans only its failed private staging file
+PASS storage failure: recovery retry publishes only fully quarantined authority
+PASS storage failure: backup-pause process death preserves source and leaves final name absent
+PASS storage failure: backup-pause exposes one explicit orphan private stage for operator inspection
+PASS storage failure: backup-pause fresh attempt publishes new stage without adopting or deleting the old orphan
+PASS storage failure: recovery-pause process death preserves source and leaves final name absent
+PASS storage failure: recovery-pause exposes one explicit orphan private stage for operator inspection
+PASS storage failure: killed quarantine rolls back its partial revocation and retains the snapshot startup fence
+PASS storage failure: recovery-pause fresh attempt publishes new stage without adopting or deleting the old orphan
+PASS storage failure: killed migration rolls back the already-added column and preserves old messages
+PASS storage failure: fresh startup completes interrupted migration without re-registering or losing accepted work
+PASS storage failure: publication-before process interruption leaves either no final name or the exact complete published inode
+PASS storage failure: publication-before reconciliation never replaces the existing successful publication
+PASS storage failure: publication-after process interruption leaves either no final name or the exact complete published inode
+PASS storage failure: publication-after reconciliation never replaces the existing successful publication
+31 storage failure checks passed

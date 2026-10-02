@@ -12,6 +12,9 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Switchboard;
 
+if (args is ["--storage-fault-child", var operation, var faultInput, var faultOutput, var faultMarker])
+{ StorageFailureCases.Child(operation, faultInput, faultOutput, faultMarker); return; }
+
 if (args is ["--publish-fixture", var stage, var destination, var gate])
 {
     var until = DateTime.UtcNow.AddSeconds(20);
@@ -29,6 +32,7 @@ if (args is ["--combined-sizing"]) { CombinedCapacitySizing.Run(root); return; }
 var passed = 0;
 void Check(bool condition, string label) { if (!condition) throw new Exception("FAIL: " + label); Console.WriteLine("PASS " + label); passed++; }
 void Denied(Action action, string code, string label) { try { action(); } catch (SwitchboardException e) when (e.Code == code) { Check(true, label); return; } throw new Exception("Expected " + code + ": " + label); }
+if (args is ["--storage-failure-check"]) { await StorageFailureCases.RunAsync(root, Check); Console.WriteLine($"{passed} storage failure checks passed"); return; }
 if (args is ["--isolated-group-check"]) { await IsolatedGroupCases.RunAsync(root, Check); Console.WriteLine($"{passed} isolated group checks passed"); return; }
 if (args is ["--capacity-check"])
 {

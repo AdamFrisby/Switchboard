@@ -1,0 +1,28 @@
+{
+  "baseCommit": "467abce89f852458805007c98575811c1cac3daf",
+  "scope": "Linux x64 disposable fixtures, no production setup or configuration",
+  "build": "all five Release projects; zero warnings and errors",
+  "storageFailureAssertions": 31,
+  "brokerRegressionAssertions": 768,
+  "standaloneRegressionAssertions": 253,
+  "independentReview": "static review; direct plus deferred capture write normalization and child hook/resource-limit boundary clear",
+  "runtimeArchive": "Existing 00ad0a8 archive unchanged; it does not contain this later recovery classification fix",
+  "hashes": {
+    "src/Switchboard/RecoveryStore.cs": "3afc48e44bd2c57278f99af80e01c878513bf0a835bf19514bfd5ef4178afe33",
+    "tests/Switchboard.Specs/StorageFailureCases.cs": "7f68452f3ded7cf6fff679698f3860dcd7c6d4482b9451f07ddcc6bb565f4a60",
+    "tests/Switchboard.Specs/Program.cs": "5ec012c9ca9d1ec0ca4af1f3f7a4dd84bd5e14f1f3925deecb6c98ca5f26c155",
+    "scripts/check.sh": "e1e5173f4c801a024a926abae45cf7ff5264cccfffccfc93f472231d46a69a3b",
+    "src/Switchboard/bin/Release/net10.0/Switchboard.dll": "027f83f3dbd50d1fde49a63f721fe98c3d60e0ce1c904053682fccba75458b1a",
+    "tests/Switchboard.Specs/bin/Release/net10.0/Switchboard.Specs.dll": "4e44988c07d88708d401336525e7bd2a23703d0207a8793b24b6970474687785"
+  },
+  "testLogs": {
+    "brokerSha256": "d77bf074a66befaa0ef30dd7c5a1fa392551ae9c1f19ee3dec45fcbd14a14fbf",
+    "standaloneSha256": "c3f8e0a99488963c2aebb7245dfba6df45e3ea231edac5cb209cdd771acf9f1e"
+  },
+  "limits": [
+    "SQLite page ceiling is not filesystem ENOSPC",
+    "Per-child EFBIG is not full-volume behavior",
+    "Child termination is not power loss",
+    "Directory fsync and target-host storage behavior remain unproven"
+  ]
+}
