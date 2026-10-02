@@ -118,3 +118,6 @@ backed up by the test suite.
 Synthetic recovery tests also cover later revocation absent from the snapshot, empty old-format
 bootstrap fencing, second recovery, stale processing leases, callback cancellation, exact source
 preservation, transaction-abort cleanup, competing publishers and fresh-process CLI use.
+
+The separate [stopped-version upgrade walkthrough](upgrade-recovery.md) runs actual old/current
+executables and verifies that live upgrade preserves authority while historical recovery disables it.

@@ -28,6 +28,9 @@ Implemented since the early milestones below:
   historical authority, leases and callbacks, with an empty-registry bootstrap fence and durable
   recovery receipt. Fifty-four synthetic checks cover old-format compatibility, current revocation,
   exact source preservation, competing publishers and mutation-failure rollback
+- A 24-check real-process stopped-version upgrade from `62ffa5a` preserves live grants, processing
+  leases and dedupe, then proves the old checked snapshot can only recover with historical authority
+  quarantined. See [the exact versions, artifact hashes and reproduction](upgrade-recovery.md)
 
 The native nine-tool manager path is tested with a fake executable and the actual broker. Earlier
 real Copilot 1.0.89 deterministic-provider evidence below covers its five-tool messaging lifecycle.
