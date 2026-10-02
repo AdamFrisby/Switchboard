@@ -41,7 +41,11 @@ The follow-on [isolated prototype](capacity-prototype.md) tests these proposals 
 the product. It has already invalidated the 256 MiB audit-admission candidate for the combined
 maximum-fan-out 30-day projection; no fleet preset is ready to enable.
 
-## Recommended first implementation
+## Recommended first implementation (now implemented as explicit opt-in)
+
+The [operational capacity mechanism](operational-capacity.md) implements this initial configuration
+boundary. The larger fleet values and combined workload projections below remain experimental;
+none are selected automatically.
 
 Add an **explicit owner-only operational-capacity configuration** to the existing SQLite store.
 Keep authorization policy, current defaults and seven-day request retention unchanged. No model tool

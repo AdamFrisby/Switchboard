@@ -90,6 +90,7 @@ internal static class ApprovalEventCases
         old.Queue.SetRoute("writer", "reader", true);
         old.Queue.SaveVerifiedSubscription("reader", Fixture.Url, Fixture.Secret, old.Deadline, old.Protector);
         old.Queue.Send("writer", new("reader", "old", "synthetic inbox")); var leased = old.Queue.ClaimEvent(old.Protector)!;
+        LegacyCapacityFixture.Remove(old.Path);
         old.Sql("""
             ALTER TABLE outbox RENAME TO newer_outbox;
             CREATE TABLE outbox(id TEXT PRIMARY KEY,subscription_id TEXT NOT NULL REFERENCES subscriptions(id),message_id TEXT NOT NULL REFERENCES messages(id),

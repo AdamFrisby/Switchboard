@@ -53,6 +53,7 @@ public sealed partial class QueueStore
               subject TEXT NOT NULL, detail TEXT NOT NULL);
             """);
         using var migration = db.BeginTransaction(deferred: false);
+        var capacityInitialized = ValidateExistingCapacityBeforeMigration(db, migration, Now);
         var hasTotalAttempts = false;
         using (var cmd = Command(db, migration, "PRAGMA table_info(messages)"))
         using (var reader = cmd.ExecuteReader()) while (reader.Read()) hasTotalAttempts |= reader.GetString(1) == "delivery_attempts";
@@ -78,6 +79,7 @@ public sealed partial class QueueStore
         InitializeApprovals(db, migration);
         InitializeEvents(db, migration);
         InitializeRecovery(db, migration);
+        if (!capacityInitialized) InitializeCapacity(db, migration, Now);
         Run(db, migration, """
             CREATE INDEX IF NOT EXISTS unprocessed_participants ON messages(sender,recipient,original_recipient,authority_request_id)
               WHERE state IN ('pending','leased','dead');
@@ -102,7 +104,13 @@ public sealed partial class QueueStore
         return cmd;
     }
     private static int Run(SqliteConnection db, SqliteTransaction? tx, string sql, params (string, object?)[] p)
-    { using var cmd = Command(db, tx, sql, p); return cmd.ExecuteNonQuery(); }
+    {
+        try { using var cmd = Command(db, tx, sql, p); return cmd.ExecuteNonQuery(); }
+        catch (SqliteException error) when (error.SqliteErrorCode == 19 && error.Message.Contains("switchboard_capacity_limit", StringComparison.Ordinal))
+        { throw new SwitchboardException("backpressure", "Configured operational capacity reached; the transaction was not committed"); }
+        catch (SqliteException error) when (error.SqliteErrorCode == 19 && error.Message.Contains("switchboard_capacity_accounting_invalid", StringComparison.Ordinal))
+        { throw CapacityInvalid(); }
+    }
     private static T? Scalar<T>(SqliteConnection db, SqliteTransaction? tx, string sql, params (string, object?)[] p)
     { using var cmd = Command(db, tx, sql, p); var v = cmd.ExecuteScalar(); return v is null or DBNull ? default : (T)Convert.ChangeType(v, typeof(T)); }
     private static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));

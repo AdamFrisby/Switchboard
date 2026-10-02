@@ -1,0 +1,54 @@
+PASS capacity: new store retains legacy mode until explicit owner apply
+PASS capacity: preview changes no audit, authority revision or limits
+PASS capacity: owner apply uses an independent operational revision
+PASS capacity: exact current policy replay is a no-op
+PASS capacity: refuses capacity_changed
+PASS capacity: refuses invalid_capacity
+PASS capacity: refuses invalid_capacity
+PASS capacity: refuses invalid_capacity
+PASS capacity: refuses invalid_capacity
+PASS capacity: restart validates counters, trigger definitions and exact saved policy
+PASS capacity: both audit and overall logical-data budgets can be exactly full
+PASS capacity: full budgets still fund maximum-length UTF8 session close
+PASS capacity: closed sender keeps a funded later revoke and retry adds no audit
+PASS capacity: full-budget containment reconciles after restart
+PASS capacity: refuses backpressure
+PASS capacity: UTF8 quota failure rolls back source, counters and audit
+PASS capacity: exact dedupe remains available at the full body budget
+PASS capacity: full data/audit budgets retain space to acquire the processing lease
+PASS capacity: processing ACK uses reserved space at full audit/data budgets
+PASS capacity: ACK replay spends no second reserve
+PASS capacity: direct route containment remains funded
+PASS capacity: refuses capacity_below_usage
+PASS capacity: lower-limit rejection never deletes retained identities
+PASS capacity: all128 bounded inbox messages can hold processing leases
+PASS capacity: full-budget close returns every lease without consuming fresh capacity
+PASS capacity: full budgets fund explicit payload scrub after original deadline and horizon
+PASS capacity: ACK/expiry/scrub preserve the separate conversation-prune reserve
+PASS capacity: retry accounting reaches the final leased callback without renewal
+PASS capacity: inactive subscription cancellation is funded even with a final-attempt in-flight row
+PASS capacity: cancelled callback completion remains fenced without a second audit charge
+PASS capacity: callback reserve/data counters reconcile after restart
+PASS capacity: refuses backpressure
+PASS capacity: later callback insertion failure rolls back earlier message, event, audit and all counters
+PASS capacity: same immutable send succeeds after explicit capacity relief without partial dedupe state
+PASS capacity: funded reissue replaces the retained wake at a full row cap and preserves cumulative attempts
+PASS capacity: full budgets cover denial audit plus newly recorded maximum-length actor/scope fields
+PASS capacity: managed ownership left by close has its own funded removal
+PASS capacity: approved request retains later revocation credit after its route is removed
+PASS capacity: scope revocation remains available at full budgets
+PASS capacity: profile-ceiling containment is funded independently of normal admission
+PASS capacity: live callback cap follows existing expiry semantics while retaining old stop obligations
+PASS capacity: quarantined recovery preserves reviewed limits while disabling all historical authority
+PASS capacity: refuses recovery_capacity
+PASS capacity: fully terminal snapshot with no audit headroom fails recovery clearly without publishing or enlarging limits
+PASS capacity: refuses capacity_accounting_invalid
+PASS capacity: refuses capacity_accounting_invalid
+PASS capacity: refuses capacity_accounting_invalid
+PASS capacity: refuses capacity_accounting_invalid
+PASS capacity: local CLI previews without enabling limits
+PASS capacity: owner CLI explicitly enables a versioned policy
+PASS capacity: CLI rejects stale operational revision with a safe error
+PASS capacity: CLI bounds policy bytes before parsing
+PASS capacity: independent writers serialize operational CAS without resetting authorization revision
+53 capacity checks passed

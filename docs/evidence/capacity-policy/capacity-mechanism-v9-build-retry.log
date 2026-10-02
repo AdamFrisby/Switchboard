@@ -1,0 +1,17 @@
+  Determining projects to restore...
+  Restored /workspace/shared/switchboard-recovered/artifacts/capacity-implementation-v9/tests/Switchboard.Standalone.Specs/Switchboard.Standalone.Specs.csproj (in 9.83 sec).
+  Restored /workspace/shared/switchboard-recovered/artifacts/capacity-implementation-v9/tests/Switchboard.Specs/Switchboard.Specs.csproj (in 6 ms).
+  Restored /workspace/shared/switchboard-recovered/artifacts/capacity-implementation-v9/tests/Switchboard.EndToEnd/Switchboard.EndToEnd.csproj (in 4 ms).
+  Restored /workspace/shared/switchboard-recovered/artifacts/capacity-implementation-v9/src/Switchboard/Switchboard.csproj (in 5 ms).
+  Restored /workspace/shared/switchboard-recovered/artifacts/capacity-implementation-v9/src/Switchboard.Standalone/Switchboard.Standalone.csproj (in 4 ms).
+  Switchboard -> /workspace/shared/switchboard-recovered/artifacts/capacity-implementation-v9/src/Switchboard/bin/Release/net10.0/Switchboard.dll
+  Switchboard.Standalone -> /workspace/shared/switchboard-recovered/artifacts/capacity-implementation-v9/src/Switchboard.Standalone/bin/Release/net10.0/Switchboard.Standalone.dll
+  Switchboard.EndToEnd -> /workspace/shared/switchboard-recovered/artifacts/capacity-implementation-v9/tests/Switchboard.EndToEnd/bin/Release/net10.0/Switchboard.EndToEnd.dll
+  Switchboard.Specs -> /workspace/shared/switchboard-recovered/artifacts/capacity-implementation-v9/tests/Switchboard.Specs/bin/Release/net10.0/Switchboard.Specs.dll
+  Switchboard.Standalone.Specs -> /workspace/shared/switchboard-recovered/artifacts/capacity-implementation-v9/tests/Switchboard.Standalone.Specs/bin/Release/net10.0/Switchboard.Standalone.Specs.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:14.86

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "baseline": "354d4d1dbccb411e93a8fc035195330bef4de6b4",
+  "candidate_patch_sha256": "2de8fc6c51a229f856074d6fbba31d249649a4e469532270e96e26e6611d4f5f",
+  "runtime": ".NET10.0.12 / SDK10.0.401 / Linux x64",
+  "build": {
+    "locked_restore": true,
+    "projects": 5,
+    "warnings": 0,
+    "errors": 0,
+    "NuGetAuditMode": "all"
+  },
+  "validation": {
+    "focused_capacity": 53,
+    "broker_specifications": 736,
+    "standalone_assertions": 253,
+    "official_sdk_process_journey": {
+      "assertions": 59,
+      "seconds": 68,
+      "owned_processes_stopped": true
+    }
+  },
+  "review": {
+    "kind": "independent static",
+    "scope": "All22 frozen source manifest entries, reserves, transaction ordering/rollback, owner-only CLI and separate CAS, startup/legacy/current recovery, exact runner lookup",
+    "result": "No concrete blocker; reviewer did not rerun tests"
+  },
+  "diagnostic": "Unreleased v7/v8 could exhaust audit headroom while returning128leased messages duringClose. v9 preserves a fixed audit obligation and separate reusable data-only lease envelope; focused/full regression passes. Neither failed candidate was deployed or enabled.",
+  "limits": [
+    "Synthetic sessions and isolated callbacks only; no real model, hosted manager wake or grants",
+    "No fleet preset or combined physical-disk/WAL guarantee",
+    "Hostile SQLite mutation and mixed-version writers outside supported boundary",
+    "Fully terminal saved capacity may refuse quarantined recovery if it cannot fund the new receipt; no automatic policy enlargement"
+  ],
+  "logs": {
+    "capacity-mechanism-v7-focused.log": {
+      "committed": true,
+      "sha256": "810acc022d75d5bd1752bb17fd90dd833f4e2debc066c6e06e319bae557ee8a0"
+    },
+    "capacity-mechanism-v8-focused.log": {
+      "committed": true,
+      "sha256": "c77dc2e3864e64e85b567545359620763290b2e733fd62899cd47414096194d7"
+    },
+    "capacity-mechanism-v9-build-retry.log": {
+      "committed": true,
+      "sha256": "0a3147a4b4462f62695420bef3de92345aeb67562b4ec0fe8056afe7a817ac3e"
+    },
+    "capacity-mechanism-v9-focused.log": {
+      "committed": true,
+      "sha256": "3119a41cf787324cad725f38660d7b3de80f769f4b008f81e3db13045c5c2a9d"
+    },
+    "capacity-mechanism-v9-journey.log": {
+      "committed": true,
+      "sha256": "690b777f9f3b20aaea1529c87d1be5388f10748ac13839fd76fbd00919dba227"
+    },
+    "capacity-mechanism-v9-full.log": {
+      "committed": false,
+      "sha256": "4e08c3673516723c170e054ca0090676daa76ca9a75268e555a8a389068ab52b"
+    },
+    "capacity-mechanism-v9-standalone.log": {
+      "committed": false,
+      "sha256": "c3f8e0a99488963c2aebb7245dfba6df45e3ea231edac5cb209cdd771acf9f1e"
+    }
+  }
+}

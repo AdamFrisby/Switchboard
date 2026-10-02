@@ -17,7 +17,7 @@ public sealed partial class QueueStore
 
     private static void InitializeApprovals(SqliteConnection db, SqliteTransaction tx) => Run(db, tx, """
         CREATE TABLE IF NOT EXISTS policy_control(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,last_seen INTEGER NOT NULL);
-        INSERT OR IGNORE INTO policy_control VALUES(1,1,0);
+        INSERT OR IGNORE INTO policy_control(id,revision,last_seen) VALUES(1,1,0);
         CREATE TABLE IF NOT EXISTS worker_profiles(id TEXT PRIMARY KEY,body TEXT NOT NULL,revision INTEGER NOT NULL,enabled INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS profile_ceilings(sender TEXT NOT NULL REFERENCES worker_profiles(id),recipient TEXT NOT NULL REFERENCES worker_profiles(id),PRIMARY KEY(sender,recipient));
         CREATE TABLE IF NOT EXISTS session_profiles(session_id TEXT PRIMARY KEY REFERENCES sessions(id),profile_id TEXT NOT NULL REFERENCES worker_profiles(id),profile_revision INTEGER NOT NULL);
@@ -121,7 +121,7 @@ public sealed partial class QueueStore
                 throw new SwitchboardException("immutable_binding", "Use a new exact session for a changed profile revision");
             return;
         }
-        if (Scalar<long>(db, tx, "SELECT count(*) FROM session_profiles") >= 10000) throw Capacity();
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM session_profiles") >= CapacityBound(db,tx,"retainedBindings",10000)) throw Capacity();
         Run(db, tx, "INSERT INTO session_profiles VALUES($session,$profile,$revision)", ("$session", session), ("$profile", profileId), ("$revision", profile.Revision));
         Audit(db, tx, "policy.session_bound", session, $"owner; profile={profileId}; revision={profile.Revision}");
     }
@@ -175,7 +175,7 @@ public sealed partial class QueueStore
             var revoked = Scalar<long>(db, tx, "SELECT revoked FROM manager_scopes WHERE id=$id", ("$id", scope.Id)) != 0;
             tx.Commit(); return new(scope, revoked);
         }
-        if (Scalar<long>(db, tx, "SELECT count(*) FROM manager_scopes") >= 256) throw Capacity();
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM manager_scopes") >= CapacityBound(db,tx,"retainedScopes",256)) throw Capacity();
         PolicyBytes(db, tx, body);
         AdvanceRevision(db, tx);
         Run(db, tx, "INSERT INTO manager_scopes(id,session_id,body,profile_sha256) VALUES($id,$session,$body,$hash)", ("$id", scope.Id), ("$session", scope.ManagerSession), ("$body", body), ("$hash", profileHash));
@@ -257,7 +257,7 @@ public sealed partial class QueueStore
             if (old != fingerprint) throw new SwitchboardException("request_conflict", "Request ID is already bound to different immutable content");
             return Approval(db, tx, request.Id);
         }
-        if (Scalar<long>(db, tx, "SELECT count(*) FROM connection_requests") >= 4096) throw Capacity();
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM connection_requests") >= CapacityBound(db,tx,"retainedRequests",4096)) throw Capacity();
         PolicyBytes(db, tx, body);
         Run(db, tx, "INSERT INTO connection_requests VALUES($id,$body,$fingerprint,$revision,$expires,$now,'pending',NULL,NULL)",
             ("$id", request.Id), ("$body", body), ("$fingerprint", fingerprint), ("$revision", request.PolicyRevision), ("$expires", request.ExpiresAt), ("$now", now));
@@ -299,7 +299,7 @@ public sealed partial class QueueStore
             throw new SwitchboardException("scope_exceeds_ceiling", "Requested lifetime exceeds delegated manager authority");
         if (approve)
         {
-            if (Scalar<long>(db, tx, "SELECT count(*) FROM managed_routes") + frozen.Recipients.Length > 4096) throw Capacity();
+            if (Scalar<long>(db, tx, "SELECT count(*) FROM managed_routes") + frozen.Recipients.Length > CapacityBound(db,tx,"managedRoutes",4096)) throw Capacity();
             foreach (var recipient in frozen.Recipients)
             {
                 if (Scalar<long>(db, tx, "SELECT count(*) FROM routes WHERE sender=$s AND recipient=$r", ("$s", frozen.Sender.Id), ("$r", recipient.Id)) != 0)
@@ -430,8 +430,8 @@ public sealed partial class QueueStore
     private static SwitchboardException Capacity() => new("policy_capacity", "Bounded policy storage is full; inspect retained records before accepting more requests");
     private static void PolicyBytes(SqliteConnection db, SqliteTransaction tx, string addition)
     {
-        const long maximum = 16 * 1024 * 1024;
-        var bytes = Scalar<long>(db, tx, "SELECT COALESCE(sum(length(CAST(body AS BLOB))),0) FROM (SELECT body FROM worker_profiles UNION ALL SELECT body FROM manager_scopes UNION ALL SELECT body FROM connection_requests)");
+        var maximum = CapacityBound(db,tx,"policyBytes",16L * 1024 * 1024);
+        var bytes = Scalar<long>(db, tx, "SELECT used FROM capacity_usage WHERE name='policy_bytes'");
         if (bytes + System.Text.Encoding.UTF8.GetByteCount(addition) > maximum) throw Capacity();
     }
 }

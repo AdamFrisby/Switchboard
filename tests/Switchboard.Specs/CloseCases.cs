@@ -52,7 +52,7 @@ internal static class ClosureCases
         unproven.Send("a",new("b","historical","no authorization timestamp")); unproven.CloseSession("a");
         using(var oldDb=new SqliteConnection(new SqliteConnectionStringBuilder { DataSource=unprovenPath }.ToString()))
         {
-            oldDb.Open(); using var command=oldDb.CreateCommand(); command.CommandText="ALTER TABLE sessions DROP COLUMN closed_at"; command.ExecuteNonQuery();
+            oldDb.Open(); LegacyCapacityFixture.Remove(oldDb); using var command=oldDb.CreateCommand(); command.CommandText="ALTER TABLE sessions DROP COLUMN closed_at"; command.ExecuteNonQuery();
         }
         unproven=new QueueStore(unprovenPath,clock);
         check(unproven.ListSessions().Single(s=>s.Id=="a").ClosedAt is null && unproven.ReadInbox("b").Count==0,

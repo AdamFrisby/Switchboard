@@ -64,9 +64,11 @@ public sealed partial class QueueStore
         if (scopeId is not null && expiresAt > RequireManager(db, tx, owner, scopeId).ExpiresAt)
             throw new SwitchboardException("invalid_argument", "Subscription cannot outlive the delegated manager scope");
         var count = Scalar<long>(db, tx, "SELECT count(*) FROM subscriptions WHERE owner=$o AND active=1 AND expires_at>$now AND id<>$id", ("$o", owner), ("$now", Now), ("$id", id));
-        if (Scalar<long>(db, tx, "SELECT count(*) FROM subscriptions WHERE owner=$o AND id<>$id", ("$o", owner), ("$id", id)) >= 64)
-            throw new SwitchboardException("backpressure", "Maximum 64 retained callback identities per session");
-        if (count >= 4) throw new SwitchboardException("backpressure", "Maximum four callbacks per session");
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM subscriptions WHERE owner=$o AND id<>$id", ("$o", owner), ("$id", id)) >= CapacityBound(db,tx,"retainedCallbacksPerSession",64))
+            throw new SwitchboardException("backpressure", "Retained callback identities exceed this session's configured bound");
+        if (count >= CapacityBound(db,tx,"activeCallbacksPerSession",4)) throw new SwitchboardException("backpressure", "Active callbacks exceed this session's configured bound");
+        if (scopeId is null && Scalar<long>(db, tx, "SELECT count(*) FROM subscriptions WHERE owner=$o AND event_name='inbox.message_available' AND active=1 AND expires_at>$now AND id<>$id", ("$o", owner), ("$now", Now), ("$id", id)) >= CapacityBound(db,tx,"inboxFanout",4))
+            throw new SwitchboardException("backpressure", "Inbox callback fan-out exceeds its configured bound");
         string? previous = null; long rotationUntil = 0;
         using (var cmd = Command(db, tx, "SELECT secret,previous_secret,rotation_until FROM subscriptions WHERE id=$id AND active=1 AND expires_at>$now", ("$id", id), ("$now", Now)))
         {

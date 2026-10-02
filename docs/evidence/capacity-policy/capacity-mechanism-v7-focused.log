@@ -1,0 +1,31 @@
+PASS capacity: new store retains legacy mode until explicit owner apply
+PASS capacity: preview changes no audit, authority revision or limits
+PASS capacity: owner apply uses an independent operational revision
+PASS capacity: exact current policy replay is a no-op
+PASS capacity: refuses capacity_changed
+PASS capacity: refuses invalid_capacity
+PASS capacity: refuses invalid_capacity
+PASS capacity: refuses invalid_capacity
+PASS capacity: refuses invalid_capacity
+PASS capacity: restart validates counters, trigger definitions and exact saved policy
+PASS capacity: both audit and overall logical-data budgets can be exactly full
+PASS capacity: full budgets still fund maximum-length UTF8 session close
+PASS capacity: closed sender keeps a funded later revoke and retry adds no audit
+PASS capacity: full-budget containment reconciles after restart
+PASS capacity: refuses backpressure
+PASS capacity: UTF8 quota failure rolls back source, counters and audit
+PASS capacity: exact dedupe remains available at the full body budget
+PASS capacity: full data/audit budgets retain space to acquire the processing lease
+PASS capacity: processing ACK uses reserved space at full audit/data budgets
+PASS capacity: ACK replay spends no second reserve
+PASS capacity: direct route containment remains funded
+PASS capacity: refuses capacity_below_usage
+PASS capacity: lower-limit rejection never deletes retained identities
+PASS capacity: all128 bounded inbox messages can hold processing leases
+Unhandled exception. Switchboard.SwitchboardException: Configured operational capacity reached; the transaction was not committed
+   at Switchboard.QueueStore.Run(SqliteConnection db, SqliteTransaction tx, String sql, ValueTuple`2[] p) in /workspace/shared/switchboard-recovered/artifacts/capacity-implementation-v7/src/Switchboard/QueueStore.cs:line 110
+   at Switchboard.QueueStore.CloseCore(SqliteConnection db, SqliteTransaction tx, String session, Boolean inboxOnlyRecovery) in /workspace/shared/switchboard-recovered/artifacts/capacity-implementation-v7/src/Switchboard/QueueStore.cs:line 235
+   at Switchboard.QueueStore.CloseSession(String session) in /workspace/shared/switchboard-recovered/artifacts/capacity-implementation-v7/src/Switchboard/QueueStore.cs:line 221
+   at CapacityCases.RunAsync(String root, Action`2 check) in /workspace/shared/switchboard-recovered/artifacts/capacity-implementation-v7/tests/Switchboard.Specs/CapacityCases.cs:line 84
+   at Program.<Main>$(String[] args) in /workspace/shared/switchboard-recovered/artifacts/capacity-implementation-v7/tests/Switchboard.Specs/Program.cs:line 32
+   at Program.<Main>(String[] args)

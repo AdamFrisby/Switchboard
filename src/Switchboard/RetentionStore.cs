@@ -23,7 +23,8 @@ public sealed partial class QueueStore
     private RetentionOverview RetentionStatus(SqliteConnection db, SqliteTransaction tx, long now)
     {
         var total = Scalar<long>(db, tx, "SELECT count(*) FROM messages");
-        return new(total, _limits.MaxStoredMessages, Math.Max(0, _limits.MaxStoredMessages - total),
+        var retainedLimit = (int)Math.Min(_limits.MaxStoredMessages, CapacityBound(db,tx,"retainedMessages",_limits.MaxStoredMessages));
+        return new(total, retainedLimit, Math.Max(0, retainedLimit - total),
             Scalar<long>(db, tx, "SELECT count(*) FROM messages WHERE state IN ('pending','leased') AND expires_at>$now", ("$now", now)),
             Scalar<long>(db, tx, "SELECT count(*) FROM messages WHERE state='dead' AND expires_at>$now", ("$now", now)),
             Scalar<long>(db, tx, "SELECT count(*) FROM messages WHERE payload_scrubbed_at IS NULL AND (state IN ('processed','expired','revoked') OR expires_at<=$now)", ("$now", now)),

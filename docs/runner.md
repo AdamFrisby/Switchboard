@@ -117,8 +117,10 @@ delete an admitted launch to work around uncertainty. Logs/errors suppress raw e
 config and receipts contain no credentials, token hashes, provider configuration or prompt.
 
 This first runner has a **bounded pilot envelope**, not an indefinite fleet promise. Its state retains
-at most 4,096 request directories. The broker retains 4,096 requests for seven days beyond expiry,
-10,000 session/profile bindings and 100,000 messages. For 70 workers, hourly fresh requests fill the
+at most 4,096 request directories. By default, the broker retains 4,096 requests for seven days beyond expiry,
+10,000 session/profile bindings and 100,000 messages. An explicit [capacity policy](operational-capacity.md)
+can adjust its supported operational bounds; it does not enlarge this runner's 4,096-directory cap.
+Request reconciliation now uses an exact broker key, including after a capacity-policy change. For 70 workers, hourly fresh requests fill the
 request bound in about 58 hours; hourly full session rotations fill bindings in roughly six days.
 Choose a smaller explicit churn/load envelope and inspect capacity before starting. Existing
 maintenance remains explicit and does not archive session bindings. See [the readiness audit](1.0-readiness.md)

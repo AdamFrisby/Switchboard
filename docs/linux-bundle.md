@@ -96,6 +96,10 @@ runner receipts, callback keys and consumer effects have distinct lifetimes; thi
 backs them up nor deletes them. Power-loss publication durability remains an acceptance gate.
 
 The intended first rollout is bounded: 70 active synthetic workers/15 projects were functionally
-tested, while high churn and sustained load are unproven. At 70 new requests/hour, the 4,096 retained
+tested, while high churn and sustained load are unproven. Under legacy defaults, at 70 new requests/hour the 4,096 retained
 request cap fills in about 58 hours before its seven-day pruning horizon. Read [capacity limits](1.0-readiness.md)
 before selecting a pilot schedule; package installation does not enlarge them.
+
+Optional [operational capacity](operational-capacity.md) is configured by the trusted local operator
+with inspect/preview/CAS apply. Upgrade never opts in automatically. The policy preserves retention
+and authority and reports logical charges, not physical disk headroom. No fleet preset is enabled.

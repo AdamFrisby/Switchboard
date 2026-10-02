@@ -59,7 +59,7 @@ internal static class OperatorCases
         Denied(() => queue.RequeueDeadLetter(message.MessageId), "route_denied", "operator requeue still enforces current route");
         queue.SetRoute("sender", "receiver", true);
         using (var db = new SqliteConnection($"Data Source={queuePath}"))
-        { db.Open(); using var command = db.CreateCommand(); command.CommandText = "ALTER TABLE messages DROP COLUMN delivery_attempts"; command.ExecuteNonQuery(); }
+        { db.Open(); LegacyCapacityFixture.Remove(db); using var command = db.CreateCommand(); command.CommandText = "ALTER TABLE messages DROP COLUMN delivery_attempts"; command.ExecuteNonQuery(); }
         queue = new(queuePath, clock, limits);
         Check(queue.Status("sender", message.MessageId).DeliveryAttempts == 1, "legacy migration preserves pre-upgrade delivery count");
         queue.RequeueDeadLetter(message.MessageId);

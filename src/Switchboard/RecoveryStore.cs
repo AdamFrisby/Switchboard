@@ -97,6 +97,7 @@ public sealed partial class QueueStore
                 using (var tx = db.BeginTransaction(deferred: false))
                 {
                     InitializeRecovery(db, tx);
+                    InitializeCapacity(db, tx, at);
                     Run(db, tx, """
                         UPDATE sessions SET revoked=1;
                         DELETE FROM managed_routes; DELETE FROM routes; DELETE FROM profile_ceilings;
@@ -142,6 +143,8 @@ public sealed partial class QueueStore
             RequireUnusedBackupPath(target); NewFilePublication.Publish(staging, target);
             return new(target, recovery, sourceDigest, sha, bytes, at, sessions, messages, events);
         }
+        catch (SwitchboardException error) when (error.Code=="backpressure")
+        { throw new SwitchboardException("recovery_capacity","Saved operational limits cannot fund the quarantine record; no destination was published and no limit was enlarged"); }
         catch (SwitchboardException) { throw; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or SqliteException or CryptographicException)
         { throw new SwitchboardException("recovery_failed", "Recovery was not published; verify the saved digest, snapshot and unused operator-owned destination. Existing files were not replaced."); }
@@ -164,13 +167,14 @@ public sealed partial class QueueStore
     {
         // Only this broker's current format is supported. Reject executable/custom schema before
         // mutation; unknown future versions need an explicit reviewed migration, never a guess.
+        var hasCapacity = ValidateCapacitySnapshot(db);
         var expected = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["sessions"] = "id harness project workspace token_hash expires_at revoked closed successor_id closed_at",
             ["routes"] = "sender recipient",
             ["messages"] = "id sender recipient original_recipient dedupe_key fingerprint body conversation_id parent_id hop created_at expires_at state attempts delivery_attempts lease_receipt lease_until authority_request_id payload_scrubbed_at",
             ["audit"] = "sequence at action subject detail", ["sqlite_sequence"] = "name seq",
-            ["policy_control"] = "id revision last_seen", ["worker_profiles"] = "id body revision enabled",
+            ["policy_control"] = HasColumn(db,null,"policy_control","capacity_format") ? "id revision last_seen capacity_format" : "id revision last_seen", ["worker_profiles"] = "id body revision enabled",
             ["profile_ceilings"] = "sender recipient", ["session_profiles"] = "session_id profile_id profile_revision",
             ["manager_scopes"] = "id session_id body profile_sha256 revoked",
             ["connection_requests"] = "id body fingerprint policy_revision expires_at created_at state actor scope_id",
@@ -180,7 +184,12 @@ public sealed partial class QueueStore
             [SnapshotTable] = "id format_version created_at",
             ["recovery_control"] = "id recovery_id source_sha256 restored_at"
         };
-        if (Scalar<long>(db, null, "SELECT count(*) FROM sqlite_schema WHERE type NOT IN ('table','index')") != 0)
+        if (hasCapacity)
+        {
+            expected.Add("capacity_control","id format_version revision enabled body");
+            expected.Add("capacity_usage","name used");
+        }
+        if (Scalar<long>(db, null, "SELECT count(*) FROM sqlite_schema WHERE type NOT IN ('table','index','trigger')") != 0)
             throw new SwitchboardException("unsupported_snapshot_schema", "Snapshot contains unsupported executable or custom schema");
         var tables = new HashSet<string>(StringComparer.Ordinal);
         using (var command = Command(db, null, "PRAGMA table_list"))

@@ -24,8 +24,8 @@ internal sealed class RunnerState
     internal static readonly string[] CapacityWarnings =
     [
         "Pilot envelope only: 70 active workers/15 projects were tested functionally, not under sustained load.",
-        "4096 requests remain seven days beyond expiry; 70 new requests/hour fills capacity in about 58 hours.",
-        "10000 session/profile bindings are retained; about 142 full 70-worker rotations, with no binding archival.",
+        "Legacy default:4096 requests remain seven days beyond expiry; 70 new requests/hour fills it in about58 hours. Inspect capacity for an explicitly applied policy.",
+        "Legacy default:10000 retained bindings, about142 full70-worker rotations. Session/token tombstones remain;4096 receipt directories per runner root is unchanged.",
         "100000 retained messages; 70 messages/minute exceeds that cap in one day. Maintenance is explicit."
     ];
     internal string Root { get; }
@@ -225,22 +225,12 @@ internal sealed class RunnerState
     }
     private ConnectionApproval? FindMatching(QueueStore store, RunnerIntent intent)
     {
-        string? after = null;
-        for (var scanned = 0; scanned < 4200; scanned += 100)
-        {
-            var page = store.ListConnectionRequests(limit: 100, afterId: after);
-            var found = page.FirstOrDefault(x => x.Id == intent.RequestId);
-            if (found is not null)
-            {
-                if (found.Sender != intent.Sender || found.SenderProfile != Configuration.Profile.Profile.Id || found.PolicyRevision != intent.PolicyRevision ||
-                    found.ExpiresAt != intent.ExpiresAt || !found.Recipients.OrderBy(x => x.Id, StringComparer.Ordinal).SequenceEqual(intent.Recipients.OrderBy(x => x.Id, StringComparer.Ordinal)))
-                    throw Error("runner_request_changed", "Existing request differs from the immutable saved preparation");
-                return found;
-            }
-            if (page.Count < 100) return null;
-            after = page[^1].Id;
-        }
-        throw Error("runner_capacity", "Request reconciliation exceeds the supported policy bound");
+        var found = store.FindConnectionRequestForOperator(intent.RequestId);
+        if (found is null) return null;
+        if (found.Sender != intent.Sender || found.SenderProfile != Configuration.Profile.Profile.Id || found.PolicyRevision != intent.PolicyRevision ||
+            found.ExpiresAt != intent.ExpiresAt || !found.Recipients.OrderBy(x => x.Id, StringComparer.Ordinal).SequenceEqual(intent.Recipients.OrderBy(x => x.Id, StringComparer.Ordinal)))
+            throw Error("runner_request_changed", "Existing request differs from the immutable saved preparation");
+        return found;
     }
     private void SaveProof(RunnerIntent intent, ConnectionApproval approval)
         => WriteOnce(Path.Combine(RequestDirectory(intent.RequestId), "proof.json"), new RunnerProof(1, Digest(intent), approval.Fingerprint));

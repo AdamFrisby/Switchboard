@@ -70,6 +70,9 @@ The [retention commands](docs/retention.md) preview and scrub old terminal paylo
 dedupe, acknowledgement and admission metadata. A separate preview-first operation can remove whole
 expired conversations after all participants irreversibly close/revoke, reclaiming message capacity
 while retaining identity tombstones. Storage counts make remaining capacity explicit.
+An optional [owner-only capacity policy](docs/operational-capacity.md) adds transactional row/byte
+limits and reserved containment space. It requires explicit preview/CAS apply; legacy defaults,
+retention and route approval remain unchanged. No fleet preset is implicitly enabled.
 Expired abandoned identities can first be retired with a separate preview-first command when no
 unprocessed direct or manager-authorized work depends on them; normal closed sessions stay unchanged.
 The [backup commands](docs/backup-snapshots.md) create checked, private, backup-only snapshots and

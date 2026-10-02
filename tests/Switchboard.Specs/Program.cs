@@ -27,6 +27,10 @@ if (args is ["--sizing"]) { SizingAssessment.Run(root); return; }
 var passed = 0;
 void Check(bool condition, string label) { if (!condition) throw new Exception("FAIL: " + label); Console.WriteLine("PASS " + label); passed++; }
 void Denied(Action action, string code, string label) { try { action(); } catch (SwitchboardException e) when (e.Code == code) { Check(true, label); return; } throw new Exception("Expected " + code + ": " + label); }
+if (args is ["--capacity-check"])
+{
+    await CapacityCases.RunAsync(root, Check); Console.WriteLine($"{passed} capacity checks passed"); return;
+}
 if (args is ["--publication-check"])
 {
     await NewFilePublicationCases.RunAsync(root, Check); Console.WriteLine($"{passed} atomic publication checks passed"); return;
@@ -153,7 +157,7 @@ legacy.SaveVerifiedSubscription("b", callback, secret, clock.GetUtcNow().AddHour
 legacy.Send("a", new("b", "migration", "pre-migration message"));
 using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(root, "legacy-subscription.db")}"))
 {
-    db.Open(); using var command = db.CreateCommand(); command.CommandText = "ALTER TABLE subscriptions DROP COLUMN revision"; command.ExecuteNonQuery();
+    db.Open(); LegacyCapacityFixture.Remove(db); using var command = db.CreateCommand(); command.CommandText = "ALTER TABLE subscriptions DROP COLUMN revision"; command.ExecuteNonQuery();
 }
 legacy = Fresh("legacy-subscription"); var migratedDelivery = legacy.ClaimEvent(protector)!;
 Check(migratedDelivery.SubscriptionRevision == 1 && migratedDelivery.Secret == secret, "additive migration preserves old subscriptions and durable outbox");
@@ -401,6 +405,7 @@ await app.StopAsync();
 await ClosureCases.RunAsync(root, Check);
 await ContainmentAuditCases.RunAsync(root, Check);
 await NewFilePublicationCases.RunAsync(root, Check);
+await CapacityCases.RunAsync(root, Check);
 Console.WriteLine($"\n{passed} executable specifications passed. Synthetic data: {root}");
 
 sealed class FakeClock(DateTimeOffset now) : TimeProvider

@@ -90,6 +90,7 @@ internal static class RecoveryCases
 
         var empty = new QueueStore(Path.Combine(directory, "empty.db"), clock);
         var emptySnapshot = Path.Combine(directory, "empty-snapshot.db"); empty.CreateBackup(emptySnapshot);
+        LegacyCapacityFixture.Remove(emptySnapshot);
         Execute(emptySnapshot, "DROP TABLE recovery_control"); // Exact previous snapshot format remains supported.
         var emptyTarget = Path.Combine(directory, "empty-recovered.db");
         QueueStore.RestoreQuarantined(emptySnapshot, emptyTarget, Hash(emptySnapshot), clock);

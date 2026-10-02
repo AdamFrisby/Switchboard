@@ -51,7 +51,7 @@ public static class OperatorCli
         delegation and callback; retained work is inspection-only. Fresh operator registration is required.
         Only explicitly delegated manager sessions have scoped approval tools. Raw operator commands
         remain local-only. Keep this database outside agent-writeable filesystems.
-        """ + ApprovalCli.Help;
+        """ + ApprovalCli.Help + CapacityCli.Help;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     public static int Run(string[] args, TextWriter? output = null, TextWriter? error = null,
         Func<string, string?>? readEnvironment = null, TimeProvider? clock = null)
@@ -86,7 +86,8 @@ public static class OperatorCli
             }
             var store = new QueueStore(database, clock);
             object result;
-            if (ApprovalCli.Handles(command)) result = ApprovalCli.Run(store, args[1..], readEnvironment);
+            if (CapacityCli.Handles(command)) result = CapacityCli.Run(store, args[1..]);
+            else if (ApprovalCli.Handles(command)) result = ApprovalCli.Run(store, args[1..], readEnvironment);
             else switch (command)
             {
                 case "init" when args.Length == 2:

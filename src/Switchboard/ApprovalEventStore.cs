@@ -22,7 +22,7 @@ public sealed partial class QueueStore
             RequireConnectionScope(db, tx, frozen, scope);
             return frozen.Request.ExpiresAt <= scope.ExpiresAt && frozen.Request.ExpiresAt <= Now + scope.MaxRouteSeconds;
         }
-        catch (SwitchboardException error) when (error.Code != "policy_clock_rollback") { return false; }
+        catch (SwitchboardException error) when (error.Code is not ("policy_clock_rollback" or "backpressure" or "capacity_accounting_invalid")) { return false; }
         // A temporary clock rollback pauses delivery. It must not permanently cancel a wake that
         // remains valid after recovery. SQLite/storage failures also propagate without retirement.
     }
@@ -34,7 +34,7 @@ public sealed partial class QueueStore
         if (Scalar<long>(db, tx, "SELECT count(*) FROM outbox WHERE id=$id", ("$id", id)) != 0) return;
         // A retained notification cap is independent of message capacity. Full storage refuses the
         // atomic request/subscription admission; no accepted request silently loses its wake.
-        if (Scalar<long>(db, tx, "SELECT count(*) FROM outbox WHERE approval_request_id IS NOT NULL") >= 65536)
+        if (Scalar<long>(db, tx, "SELECT count(*) FROM outbox WHERE approval_request_id IS NOT NULL") >= CapacityBound(db,tx,"retainedApprovalEvents",65536))
             throw new SwitchboardException("backpressure", "Approval notification retention capacity reached");
         var body = JsonSerializer.Serialize(new { eventId = id, name = EventsEndpoint.ApprovalEventName,
             timestamp = DateTimeOffset.FromUnixTimeSeconds(Now).ToString("O"),

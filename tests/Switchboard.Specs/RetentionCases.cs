@@ -88,6 +88,7 @@ internal static class RetentionCases
         using (var db = new SqliteConnection($"Data Source={recentPath}"))
         {
             db.Open(); using var command = db.CreateCommand();
+            LegacyCapacityFixture.Remove(db);
             command.CommandText = "DROP INDEX payload_retention; ALTER TABLE messages DROP COLUMN payload_scrubbed_at"; command.ExecuteNonQuery();
         }
         recent = new QueueStore(recentPath, clock);

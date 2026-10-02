@@ -1,0 +1,11 @@
+[1/9] CLI init/register and four independent official-SDK clients verified against frozen broker binaries
+[2/9] Authentication, forbidden HTTP surface, default deny and exact-session route isolation verified
+[3/9] Send/read/durable effect/ack/status, sender-scoped status and dedupe/conflict checks passed
+[4/9] Reverse reply denied until its separate CLI grant; reply processed and reverse grant removed
+[5/9] Receiver and broker killed after commit-before-ack; grants, denial, dedupe, live lease and receiver ledger survived
+Waiting 60s for the real production 60-second lease (no fake clock or database edits)
+[6/9] Real lease expired: redelivery, stale-receipt fencing, durable duplicate suppression and recovery ack passed
+[7/9] Live route denial fences ack/read; explicit successor handover invalidates old identity/receipt and copies no grants
+[8/9] Explicit session revocation invalidates authentication, cancels pending work and removes routes
+[9/9] Final abrupt restart and operator overview verified; 59 assertions plus expected MCP error checks passed
+PASS: complete synthetic MCP journey in 68.0s; owned processes stopped and temporary fixture removed
