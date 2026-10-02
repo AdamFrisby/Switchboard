@@ -24,6 +24,7 @@ if (args is ["--publish-fixture", var stage, var destination, var gate])
 var root = Path.Combine(Environment.CurrentDirectory, "artifacts", "specs-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
 if (args is ["--sizing"]) { SizingAssessment.Run(root); return; }
+if (args is ["--combined-sizing"]) { CombinedCapacitySizing.Run(root); return; }
 var passed = 0;
 void Check(bool condition, string label) { if (!condition) throw new Exception("FAIL: " + label); Console.WriteLine("PASS " + label); passed++; }
 void Denied(Action action, string code, string label) { try { action(); } catch (SwitchboardException e) when (e.Code == code) { Check(true, label); return; } throw new Exception("Expected " + code + ": " + label); }

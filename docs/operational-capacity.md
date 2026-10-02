@@ -62,3 +62,8 @@ The existing 128-profile, 128-message per-inbox, 4096 live-message global, 16384
 Each runner root still permits 4096 immutable preparation receipt directories. Exact broker request lookup removes the earlier 4200-row reconciliation scan limit, but does not increase filesystem admission. Do not delete admitted receipts or reuse a session to hide an unknown previous launch; use deliberately separated operator roots and fresh approved identities.
 
 For 70 agents sending 4 messages/hour,30 days produces 201600 messages. The 100000 retained-row ceiling requires explicit eligible compaction to sustain that arrival count. Conversations with a still-live participant remain pinned. Session/token tombstones remain. Callback fan-out, audit growth, shared policy bytes, backups and runner inodes must be included in sizing. No combined fleet preset is advertised by this release.
+
+The [combined sizing experiment](capacity-combined-sizing.md) exercises current opt-in limits with
+70 synthetic workers, 15 scopes, eight approval callbacks, four inbox callbacks, and both 1 KiB
+and 16 KiB bodies. All 21 bounded checks passed; it remains short-window storage evidence with
+synthetic callback outcomes, not a sustained deployment preset or HTTP performance claim.
