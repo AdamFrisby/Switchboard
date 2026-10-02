@@ -11,6 +11,7 @@ public static class OperatorCli
 
           switchboard admin DATABASE init
           switchboard admin DATABASE bootstrap POLICY.json
+          switchboard admin DATABASE add-isolated-group GROUP_POLICY.json --require-existing BASE_POLICY.json
           switchboard admin DATABASE register --id SESSION --harness NAME --project PROJECT
               --workspace TRUSTED_REFERENCE (--token-env VARIABLE | --token-hash SHA256)
               [--ttl-minutes 60 | --expires-at ISO8601]
@@ -37,6 +38,10 @@ public static class OperatorCli
         variable or a precomputed hash; it never generates or prints a credential. Expiry defaults to one hour.
         Workspace/project assertions must come from the trusted runner/operator, never the model.
         Bootstrap is atomic and applies only to an empty registry that has never been recovered. The database owns subsequent routing state.
+        Add-isolated-group requires separately approved existing credential hashes and exact original expiry.
+        It atomically adds only a wholly absent isolated group after exact live base verification.
+        An existing group only verifies; partial, closed/revoked, changed or withdrawn state rejects.
+        Stop broker writers before this explicit setup step; bootstrap behavior remains unchanged.
         Requeue preserves message ID, expiry and cumulative attempts; consumers must remain idempotent.
         Payload maintenance previews by default. --apply logically scrubs terminal payloads after the
         original expiry plus the retention horizon; metadata/dedupe and retained-record caps stay intact.
@@ -63,6 +68,17 @@ public static class OperatorCli
         {
             if (args.Length < 2) throw new SwitchboardException("invalid_argument", "Specify DATABASE and command; see --help");
             var database = args[0]; var command = args[1];
+            if (command == "add-isolated-group")
+            {
+                if (args.Length != 5 || args[3] != "--require-existing")
+                    throw new SwitchboardException("invalid_argument", "Require GROUP_POLICY.json --require-existing BASE_POLICY.json");
+                // Parse both bounded files before opening/migrating any database.
+                var group = QueueStore.ReadIsolatedPolicy(args[2]);
+                var required = QueueStore.ReadIsolatedPolicy(args[4]);
+                if (!File.Exists(database)) throw new SwitchboardException("database_missing", "Initialize the intended base registry first");
+                var outcome = new QueueStore(database, clock).AddIsolatedGroup(group, required);
+                output.WriteLine(JsonSerializer.Serialize(outcome, Json)); return 0;
+            }
             if (command == "restore-quarantined")
             {
                 if (args.Length < 3) throw new SwitchboardException("invalid_argument", "Specify a new recovery destination and saved --sha256 digest");

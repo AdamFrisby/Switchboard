@@ -121,6 +121,7 @@ Clients without Events support call the durable inbox tool. An ordinary MCP conn
 - [Identity and operator controls](docs/identity-and-operations.md)
 - [MCP Events integration](docs/mcp-events.md)
 - [Adapter contract](docs/adapter-contract.md)
+- [Explicit isolated group setup](docs/isolated-groups.md)
 - [Dependency review](docs/dependencies.md)
 - [Security policy and deployment gates](SECURITY.md)
 

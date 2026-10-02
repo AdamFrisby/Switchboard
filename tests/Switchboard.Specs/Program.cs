@@ -28,6 +28,7 @@ if (args is ["--combined-sizing"]) { CombinedCapacitySizing.Run(root); return; }
 var passed = 0;
 void Check(bool condition, string label) { if (!condition) throw new Exception("FAIL: " + label); Console.WriteLine("PASS " + label); passed++; }
 void Denied(Action action, string code, string label) { try { action(); } catch (SwitchboardException e) when (e.Code == code) { Check(true, label); return; } throw new Exception("Expected " + code + ": " + label); }
+if (args is ["--isolated-group-check"]) { await IsolatedGroupCases.RunAsync(root, Check); Console.WriteLine($"{passed} isolated group checks passed"); return; }
 if (args is ["--capacity-check"])
 {
     await CapacityCases.RunAsync(root, Check); Console.WriteLine($"{passed} capacity checks passed"); return;
@@ -404,6 +405,7 @@ var managerUnsubscribe = await Rpc(Token("http-a"), "events/unsubscribe", new { 
 Check(managerUnsubscribe.TryGetProperty("result", out _), "former manager can idempotently stop its exact subscription after scope revocation");
 await app.StopAsync();
 await ClosureCases.RunAsync(root, Check);
+await IsolatedGroupCases.RunAsync(root, Check);
 await ContainmentAuditCases.RunAsync(root, Check);
 await NewFilePublicationCases.RunAsync(root, Check);
 await CapacityCases.RunAsync(root, Check);
