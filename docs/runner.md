@@ -122,6 +122,7 @@ Choose a smaller explicit churn/load envelope and inspect capacity before starti
 maintenance remains explicit and does not archive session bindings. See [the readiness audit](1.0-readiness.md)
 for the measured scope and remaining release gates.
 
-Only fresh Linux native prompt mode is supported. Real nine-tool manager acceptance, hosted Events
-wake, interactive/fork/resume handling, live credential delivery and production installation remain
-separate verified setup steps. Synthetic tests use fake native invocations and no external provider.
+Only fresh Linux native prompt mode is supported. The official Copilot 1.0.89 native binary now passes
+the [saved-worker and nine-tool manager fixtures](copilot-native.md#owner-delegated-manager-sessions)
+using deterministic local provider responses. Hosted Events wake, interactive/fork/resume handling,
+live credential delivery and production installation remain separate setup/acceptance gates.

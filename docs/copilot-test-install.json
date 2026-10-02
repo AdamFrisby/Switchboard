@@ -41,5 +41,11 @@
   "scriptedLoopbackProviderRequests": 7,
   "externalModelCalls": 0,
   "hostedWakeVerified": false,
-  "knownUnsupportedEntrypoint": "@github/copilot/npm-loader.js; use the actual platform binary for the extra inherited descriptor"
+  "knownUnsupportedEntrypoint": "@github/copilot/npm-loader.js; use the actual platform binary for the extra inherited descriptor",
+  "savedRunnerNativeWorkerVerified": true,
+  "savedRunnerFakeProviderRequests": 4,
+  "savedRunnerNormalCloseAndRestartAck": true,
+  "savedRunnerSigtermRevocation": true,
+  "savedRunnerDuplicateInvocationRefused": true,
+  "savedRunnerRuntimeSource": "0a3dec9e6899a47b77d368c9c88159721acd39c8"
 }

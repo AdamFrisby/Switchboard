@@ -13,6 +13,7 @@ import subprocess
 import threading
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 import copilot_guarded_probe as f
@@ -83,6 +84,7 @@ def main():
     parser.add_argument("--dotnet", required=True)
     parser.add_argument("--server-dll", default="src/Switchboard/bin/Release/net10.0/Switchboard.dll")
     parser.add_argument("--launcher-dll", default="src/Switchboard.Standalone/bin/Release/net10.0/Switchboard.Standalone.dll")
+    parser.add_argument("--saved-runner", action="store_true", help="Exercise durable configure/prepare/approval/launch receipts around the real native client")
     args = parser.parse_args()
     launcher = Path(args.launcher_dll).resolve()
     f.require(launcher.is_file(), "prebuilt_launcher_required")
@@ -127,14 +129,44 @@ def main():
             recipient = str(uuid.uuid4()); recipient_token = "synthetic-receiver-" + uuid.uuid4().hex
             admin("register", "--id", recipient, "--harness", "synthetic-mcp-client", "--project", "synthetic-project",
                   "--workspace", str(fixture.workspace), "--token-hash", hashlib.sha256(recipient_token.encode()).hexdigest(), "--ttl-minutes", "10")
-            admin("route", identity, recipient, "allow")
+            if not args.saved_runner:
+                admin("route", identity, recipient, "allow")
             bridge = f.Bridge(); fixture.bridges.append(bridge)
             env = dict(clean, APPROVED_SYNTHETIC_CREDENTIAL=token, COPILOT_PROVIDER_BASE_URL=bridge.url,
                        COPILOT_PROVIDER_TYPE="openai", COPILOT_PROVIDER_WIRE_API="completions", COPILOT_MODEL=f.MODEL,
                        COPILOT_PROVIDER_MAX_PROMPT_TOKENS="32768", COPILOT_PROVIDER_MAX_OUTPUT_TOKENS="128")
-            child = Child([args.dotnet, str(launcher), "copilot", "--database", str(database), "--copilot", str(Path(args.copilot).resolve()),
-                           "--session", identity, "--project", "synthetic-project", "--workspace", str(fixture.workspace), "--broker", fixture.address + "/mcp",
-                           "--token-env", "APPROVED_SYNTHETIC_CREDENTIAL", "--prompt", f.PROMPT, "--timeout-seconds", "30"], env, fixture.root)
+            launch_arguments = ["copilot", "--database", str(database), "--copilot", str(Path(args.copilot).resolve()),
+                                "--session", identity, "--project", "synthetic-project", "--workspace", str(fixture.workspace), "--broker", fixture.address + "/mcp",
+                                "--token-env", "APPROVED_SYNTHETIC_CREDENTIAL", "--prompt", f.PROMPT, "--timeout-seconds", "30"]
+            if args.saved_runner:
+                def revision(): return str(admin("policy")["revision"])
+                admin("profile", "--id", "native-builders", "--harness", "copilot-native", "--project", "synthetic-project",
+                      "--workspace", str(fixture.workspace), "--revision", revision())
+                admin("profile", "--id", "native-receivers", "--harness", "synthetic-mcp-client", "--project", "synthetic-project",
+                      "--workspace", str(fixture.workspace), "--revision", revision())
+                admin("profile-route", "native-builders", "native-receivers", "allow", "--revision", revision())
+                admin("profile-bind", recipient, "native-receivers", "--revision", revision())
+                state = fixture.root / ("saved-runner-" + identity)
+                request_id = "saved-native-" + identity
+                def runner(*command):
+                    completed = subprocess.run([args.dotnet, str(launcher), "runner", *command], env=env,
+                                               cwd=fixture.root, capture_output=True, timeout=fixture.remaining(10))
+                    f.require(completed.returncode == 0 and token.encode() not in completed.stdout + completed.stderr, "saved_runner_command_failed")
+                    return f.strict_json(completed.stdout)
+                runner("configure", "--state", str(state), "--database", str(database), "--copilot", str(Path(args.copilot).resolve()),
+                       "--broker", fixture.address + "/mcp", "--profile", "native-builders", "--timeout-seconds", "30")
+                session = next(value for value in admin("sessions") if value["id"] == identity)
+                prepared = runner("prepare", "--state", str(state), "--session", identity, "--request", request_id,
+                                  "--recipients", recipient, "--token-env", "APPROVED_SYNTHETIC_CREDENTIAL",
+                                  "--session-expires-at", datetime.fromtimestamp(session["expiresAt"], timezone.utc).isoformat(),
+                                  "--expires-at", (datetime.now(timezone.utc) + timedelta(minutes=3)).isoformat())["request"]
+                f.require(not runner("status", "--state", str(state), "--request", request_id)["readiness"]["ready"], "saved_runner_starts_pending")
+                admin("approval-approve", request_id, "--fingerprint", prepared["fingerprint"], "--revision", str(prepared["policyRevision"]))
+                f.require(runner("status", "--state", str(state), "--request", request_id)["readiness"]["ready"], "saved_runner_requires_explicit_approval")
+                prompt_file = fixture.root / ("prompt-" + identity + ".txt"); prompt_file.write_text(f.PROMPT, encoding="utf-8")
+                launch_arguments = ["runner", "launch", "--state", str(state), "--request", request_id,
+                                    "--token-env", "APPROVED_SYNTHETIC_CREDENTIAL", "--prompt-file", str(prompt_file)]
+            child = Child([args.dotnet, str(launcher), *launch_arguments], env, fixture.root)
             fixture.hosts.append(child)
             first = bridge.pending.get(timeout=fixture.remaining(15))
             body = f.strict_json(first["raw"])
@@ -170,6 +202,14 @@ def main():
             child.close()
             f.require(not child.exceeded and token.encode() not in child.output and token.encode() not in child.errors, "native_credential_echo")
             f.require(next(s for s in admin("sessions") if s["id"] == identity)["status"] == ("revoked" if cancel else "closed"), "native_terminal_state_not_confirmed")
+            if args.saved_runner:
+                outcome = runner("status", "--state", str(state), "--request", request_id)
+                f.require(outcome["launch"] == ("failed_or_unconfirmed" if cancel else "completed"), "saved_runner_terminal_outcome")
+                repeat = subprocess.run([args.dotnet, str(launcher), *launch_arguments], env=env, cwd=fixture.root,
+                                        capture_output=True, timeout=fixture.remaining(10))
+                f.require(repeat.returncode != 0 and f.strict_json(repeat.stderr).get("code") == "runner_launch_already_admitted",
+                          "saved_runner_duplicate_invocation_refused")
+                f.require(all(token not in p.read_text() and f.PROMPT not in p.read_text() for p in state.rglob("*.json")), "saved_runner_secret_and_prompt_absent")
             if not cancel:
                 restart_broker()
                 received = call_mcp(fixture.address, recipient_token, "switchboard_read_inbox", {"limit": 10})
@@ -180,6 +220,8 @@ def main():
         result = {"outcome": "native_launcher_journey_verified", "normalToolCycle": True, "sigtermRevocation": True,
                   "postExitRestartDeliveryAndAck": True, "exactBindingVerified": True, "switchboardToolsOnly": 5, "fakeProviderRequests": 4,
                   "externalModelCalls": 0, "providerCredentialsLoaded": False}
+        result["savedRunnerVerified"] = args.saved_runner
+        result["savedRunnerDuplicateRefused"] = args.saved_runner
     finally:
         for sig in previous: signal.signal(sig, signal.SIG_IGN)
         try: fixture.close()

@@ -48,9 +48,11 @@ Implemented since the early milestones below:
 The native nine-tool manager path also passes 14 checks with the official Copilot 1.0.89 Linux x64
 binary and actual broker. Seven deterministic loopback provider responses exercise all four
 management tools, exact approval/replay/revocation and normal Close preserving another bounded grant.
-The npm-loader shim is refused early; use the documented actual native binary. The saved runner's
-real-client worker path and hosted approval wake remain separate gates. No live model inference,
-real grants, deployment or visibility change is implied.
+The npm-loader shim is refused early; use the documented actual native binary. A separate actual-client
+saved-runner worker journey passes configuration/preparation/explicit approval, send, Close/restart/read/ACK,
+SIGTERM revocation, durable outcomes and duplicate-launch refusal with four scripted local provider requests.
+Hosted approval wake remains a separate gate. No live model inference, real grants, deployment or
+visibility change is implied.
 
 The current suite also exercises 70 synthetic workers across 15 trusted projects and three harness
 labels, plus a separately scoped manager. It makes 372 actual MCP tool calls, with eight concurrent
@@ -62,7 +64,7 @@ sustained-throughput benchmark or a production service-level guarantee. All inpu
 `tests/Switchboard.Specs/FleetAcceptanceCases.cs` and run with the normal broker suite.
 
 The CLI-first trusted preparation/approval/launch workflow is now reproducible with synthetic
-clients. Remaining 1.0 gates include saved-runner real-worker and hosted Events acceptance, production callback DNS/address-selection and deployment TLS tests, failure/upgrade/recovery
+clients. Remaining 1.0 gates include hosted Events acceptance, production callback DNS/address-selection and deployment TLS tests, failure/upgrade/recovery
 operations, and operating limits demonstrated at the intended team workload. Active long-lived
 sessions can still pin old conversations; session/audit archival is separate. A normal snapshot
 restore must not re-enable credentials or routes revoked since the backup.

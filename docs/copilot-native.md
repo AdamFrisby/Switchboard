@@ -96,8 +96,24 @@ python3 scripts/copilot_manager_journey.py --copilot "$COPILOT_NATIVE" --dotnet 
 The fixture creates only synthetic sessions and cleans up every owned process. It reuses local
 HTTP/process helpers; it never instantiates the external-provider guard or accesses its admission
 ledger. This validates real native-client/tool compatibility, not model judgment, a hosted wake,
-or the saved runner's real-client worker path. It adds no management tools to the generic standalone
+or arbitrary interactive lifecycle behavior. It adds no management tools to the generic standalone
 terminal client or experimental Codex bridge and does not automatically wake a sleeping manager.
+
+The saved runner's worker path is separately verified with that same official native binary:
+
+```sh
+python3 scripts/copilot_launcher_journey.py --saved-runner \
+  --copilot "$COPILOT_NATIVE" --dotnet /absolute/path/to/dotnet
+```
+
+The source-checkout fixture configures a private runner, saves exact preparation, confirms pending
+readiness, applies an explicit synthetic owner approval and invokes the real five-tool client. It
+verifies send, normal Close, broker restart, offline delivery and processing ACK, plus a separate
+SIGTERM invocation with security revocation. Reopened receipts preserve both outcomes and refuse
+another model invocation after either result. Four scripted loopback provider requests, zero external
+model calls/provider credentials, and independent owned-resource cleanup complete this narrow proof.
+The real manager test above and worker test here are separate fixtures; neither claims hosted wake
+or autonomous real-model approval judgment.
 
 
 ## Operator acceptance walkthrough
