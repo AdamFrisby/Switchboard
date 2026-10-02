@@ -18,6 +18,10 @@ Implemented since the early milestones below:
   standalone checks cover exact interrupted-preparation reconciliation, profile/credential mismatch,
   pending approval, concurrent/unknown launch refusal and inconsistent receipt rejection. The wrapper
   saves no credential, provider settings or prompt and never grants a route or retries a model
+- A Linux x64 framework-dependent foreground bundle with an immutable file manifest, filtered
+  startup environment and fixed loopback server wrapper. The extracted development bundle passed
+  20 actual CLI/fake-native/MCP runner checks and 12 negative startup/integrity checks; existing-output
+  packaging refusal was also verified. No install, daemon, real grant or provider is involved
 - Explicit native Copilot manager-tool opt-in, with authenticated remote/local scope comparison;
   generic client catalogs stay messaging-only
 - Scoped approval-request MCP Events using the existing signed durable outbox, with transactional

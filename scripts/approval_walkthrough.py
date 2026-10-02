@@ -9,6 +9,7 @@ import re
 import secrets
 import selectors
 import signal
+import socket
 import shutil
 import subprocess
 import tempfile
@@ -16,7 +17,7 @@ import time
 import uuid
 
 
-def run(dotnet, root):
+def run(dotnet, root, bundle=None, use_runner=False):
     if not sys_platform_linux():
         raise RuntimeError('This native inherited-descriptor fixture requires Linux')
     checks = 0
@@ -26,16 +27,28 @@ def run(dotnet, root):
     ids = {name: str(uuid.uuid4()) for name in names}
     env = {name: os.environ[name] for name in ('PATH', 'DOTNET_ROOT', 'TMPDIR') if name in os.environ}
     env.update(DOTNET_PROCESSOR_COUNT='2', DOTNET_GCHeapHardLimit='0x20000000', DOTNET_NOLOGO='1', DOTNET_CLI_TELEMETRY_OPTOUT='1')
+    env['DOTNET'] = dotnet
     with tempfile.TemporaryDirectory(prefix='switchboard-approval-') as temporary:
         fixture = Path(temporary)
         binaries = {}
-        for project in ('Switchboard', 'Switchboard.Standalone'):
-            source = root / 'src' / project / 'bin' / 'Release' / 'net10.0'
-            if not (source / (project + '.dll')).is_file():
-                raise RuntimeError('Build Release first; no fixture binaries found')
-            target = fixture / project
-            shutil.copytree(source, target)
-            binaries[project] = target / (project + '.dll')
+        bundle_copy = fixture / 'bundle' if bundle else None
+        if bundle:
+            shutil.copytree(bundle, bundle_copy)
+            # The wrapper must strip these before starting even its runtime preflight.
+            env.update(DOTNET_STARTUP_HOOKS='/synthetic-must-not-load', Switchboard__Policy='/synthetic-must-not-load')
+        else:
+            for project in ('Switchboard', 'Switchboard.Standalone'):
+                source = root / 'src' / project / 'bin' / 'Release' / 'net10.0'
+                if not (source / (project + '.dll')).is_file():
+                    raise RuntimeError('Build Release first; no fixture binaries found')
+                target = fixture / project
+                shutil.copytree(source, target)
+                binaries[project] = target / (project + '.dll')
+        def executable_arguments(project, arguments):
+            if bundle_copy:
+                name = 'switchboard' if project == 'Switchboard' else 'switchboard-standalone'
+                return [str(bundle_copy / 'bin' / name), *arguments]
+            return [dotnet, str(binaries[project]), *arguments]
         fake = fixture / 'fake-copilot'
         shutil.copyfile(root / 'scripts' / 'fixtures' / 'fake_approval_copilot.py', fake)
         fake.chmod(0o700)
@@ -43,6 +56,10 @@ def run(dotnet, root):
         for workspace in workspaces.values():
             workspace.mkdir()
         db = fixture / 'operator' / 'state.db'
+        runner_state = fixture / 'operator' / 'runner'
+        with socket.socket() as reservation:
+            reservation.bind(('127.0.0.1', 0))
+            fixed_port = reservation.getsockname()[1]
         expires = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
         route_expires = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
 
@@ -57,7 +74,7 @@ def run(dotnet, root):
             child_env = dict(env, **(additions or {}))
             if session:
                 child_env['SYNTHETIC_SESSION_CREDENTIAL'] = tokens[session]
-            child = subprocess.Popen([dotnet, str(binaries[project]), *arguments], env=child_env,
+            child = subprocess.Popen(executable_arguments(project, arguments), env=child_env,
                                      cwd=fixture, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
             try:
                 stdout, stderr = child.communicate(timeout=40)
@@ -96,7 +113,8 @@ def run(dotnet, root):
                               ASPNETCORE_ENVIRONMENT='Production', Switchboard__EventsEnabled='false')
             broker_env['Logging__LogLevel__Default'] = 'Warning'
             broker_env['Logging__LogLevel__Microsoft.Hosting.Lifetime'] = 'Information'
-            process = subprocess.Popen([dotnet, str(binaries['Switchboard']), 'serve'], cwd=fixture,
+            start_arguments = ['serve', '--database', str(db), '--port', str(fixed_port)] if bundle_copy else ['serve']
+            process = subprocess.Popen(executable_arguments('Switchboard', start_arguments), cwd=fixture,
                 env=broker_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
             processes.append(process)
             output = b''
@@ -132,6 +150,11 @@ def run(dotnet, root):
                 arguments += ['--management-tools', 'true']
             if proof:
                 arguments += ['--approval-request', proof['id'], '--approval-fingerprint', proof['fingerprint']]
+            if use_runner and name == 'worker':
+                prompt_file = fixture / 'worker-prompt.json'
+                prompt_file.write_text(json.dumps({'mode': name}), encoding='utf-8')
+                arguments = ['runner', 'launch', '--state', str(runner_state), '--request', proof['id'],
+                             '--token-env', 'SYNTHETIC_SESSION_CREDENTIAL', '--prompt-file', str(prompt_file)]
             result = invoke('Switchboard.Standalone', arguments, session=name, additions={
                 'COPILOT_PROVIDER_BASE_URL': 'http://127.0.0.1:1/v1', 'COPILOT_PROVIDER_TYPE': 'openai',
                 'COPILOT_PROVIDER_WIRE_API': 'completions', 'COPILOT_MODEL': 'synthetic-never-call-provider',
@@ -142,7 +165,7 @@ def run(dotnet, root):
                 raise RuntimeError('Native CLI returned unexpected output; raw output withheld') from None
             if expected_error:
                 check(result.returncode != 0 and outcome.get('code') == expected_error and result.stdout == '',
-                      'pending approval refuses native child before adoption')
+                      'CLI refuses native invocation: ' + expected_error)
             else:
                 check(result.returncode == 0 and outcome['closed'] and outcome['sameInstanceConfirmed'] and
                       ('SYNTHETIC_' + name.upper()) in result.stdout, 'synthetic native ' + name + ' completes actual MCP tools and normal Close')
@@ -161,18 +184,37 @@ def run(dotnet, root):
             admin('manager-grant', '--id', 'synthetic-manager-scope', '--session', ids['manager'], '--principal', 'synthetic-owner-fixed-manager',
                   '--sender-profile', 'worker', '--recipient-profiles', 'recipient', '--expires-at', expires,
                   '--max-route-seconds', '600', '--revision', revision())
+            broker, endpoint = start()
             preparation = ['worker-prepare', '--profile', 'worker', '--session', ids['worker'], '--token-env', 'SYNTHETIC_SESSION_CREDENTIAL',
                            '--session-expires-at', expires, '--request', 'synthetic-request', '--recipients', ids['recipient'],
                            '--expires-at', route_expires, '--revision', revision()]
-            proof = admin(*preparation, session='worker')
-            check(admin(*preparation, session='worker') == proof and admin('routes') == [], 'atomic preparation retries retain exact pending receipt without routes')
+            if use_runner:
+                configure = ['runner', 'configure', '--state', str(runner_state), '--database', str(db), '--broker', endpoint,
+                             '--copilot', str(fake), '--profile', 'worker', '--timeout-seconds', '10']
+                configured = command('Switchboard.Standalone', configure)
+                check(configured['configured'] and command('Switchboard.Standalone', configure) == configured,
+                      'saved runner configuration is exact and restart-safe')
+                preparation = ['runner', 'prepare', '--state', str(runner_state), '--session', ids['worker'],
+                               '--token-env', 'SYNTHETIC_SESSION_CREDENTIAL', '--session-expires-at', expires,
+                               '--request', 'synthetic-request', '--recipients', ids['recipient'], '--expires-at', route_expires]
+                proof = command('Switchboard.Standalone', preparation, session='worker')['request']
+                check(command('Switchboard.Standalone', preparation, session='worker')['request'] == proof and admin('routes') == [],
+                      'saved preparation retries retain exact pending receipt without routes')
+            else:
+                proof = admin(*preparation, session='worker')
+                check(admin(*preparation, session='worker') == proof and admin('routes') == [], 'atomic preparation retries retain exact pending receipt without routes')
             check(not admin('worker-status', proof['id'], '--fingerprint', proof['fingerprint'])['ready'], 'saved receipt reports pending readiness')
-            broker, endpoint = start()
             native('worker', proof, expected_error='native_approval_unavailable')
             check(mcp('worker', 'info')['session']['status'] == 'active', 'unadopted pending worker remains available for manager review')
             native('manager')
             check(admin('worker-status', proof['id'], '--fingerprint', proof['fingerprint'])['ready'], 'manager normal Close preserves approved worker readiness')
             native('worker', proof)
+            if use_runner:
+                status = command('Switchboard.Standalone', ['runner', 'status', '--state', str(runner_state), '--request', proof['id']])
+                check(status['launch'] == 'completed' and status['preparation'] == 'prepared', 'actual native completion is retained across runner process exits')
+                native('worker', proof, expected_error='runner_launch_already_admitted')
+                check(all(not any(token in p.read_text() for token in tokens.values()) and 'Synthetic approved worker message' not in p.read_text()
+                          for p in runner_state.rglob('*.json')), 'runner state contains no synthetic credential or message body')
             mcp('worker', 'info', expected_error='broker_unauthorized')
             pending = admin('messages')[0]
             check(pending['state'] == 'pending' and pending['body'] is None and pending['expiresAt'] == proof['expiresAt'],
@@ -208,12 +250,14 @@ def sys_platform_linux():
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dotnet', default='dotnet')
+    parser.add_argument('--bundle', type=Path)
+    parser.add_argument('--runner', action='store_true')
     args = parser.parse_args()
     executable = shutil.which(args.dotnet)
     if not executable:
         parser.error('--dotnet must identify an installed SDK/runtime')
     try:
-        run(executable, Path(__file__).resolve().parents[1])
+        run(executable, Path(__file__).resolve().parents[1], args.bundle.absolute() if args.bundle else None, args.runner)
     except Exception as error:
         print('FAIL: ' + (str(error) if isinstance(error, RuntimeError) else type(error).__name__), flush=True)
         raise SystemExit(1)

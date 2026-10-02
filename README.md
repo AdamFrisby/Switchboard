@@ -54,6 +54,8 @@ The test program provisions only synthetic sessions in generated databases under
 
 The [1.0 readiness audit](docs/1.0-readiness.md) identifies the supported workflow, current evidence,
 remaining runner/hosting acceptance and practical fleet limits.
+For Linux x64, the [foreground bundle](docs/linux-bundle.md) packages the broker, saved runner,
+checksummed wrappers and a self-contained synthetic acceptance walkthrough. It installs no service.
 
 After the Release build, run `python3 scripts/operator_walkthrough.py`. The [step-by-step operator acceptance guide](docs/operator-acceptance.md) covers initialization, two exact synthetic sessions, denied/allowed routes, offline delivery, restart, inspection, successor recovery, revocation and cleanup. It uses the committed local MCP terminal client, with no model/provider or pre-existing credentials.
 
