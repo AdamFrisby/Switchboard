@@ -203,7 +203,7 @@ public sealed class NativeCopilotLauncher : IAsyncDisposable
                         var catalog = await ToolCatalog.DiscoverAsync(broker, startup.Token);
                         _brokerInstance = broker.InstanceId ?? throw new BridgeException("native_instance_missing", "Native mode requires an instance-identifying Switchboard broker");
                         if (!broker.SupportsSessionClose) throw new BridgeException("native_lifecycle_unsupported", "Native mode requires a broker advertising close-v1 lifecycle support; upgrade the actual running broker before launch");
-                        if (!ToolNames.Order(StringComparer.Ordinal).SequenceEqual(catalog.Names))
+                        if (!ToolNames.Order(StringComparer.Ordinal).SequenceEqual(catalog.Names.Where(name => name != "switchboard_set_friendly_name")))
                             throw new BridgeException("invalid_catalog", "All five Switchboard tools are required for native mode");
                         var info = await broker.CallAsync("switchboard_session_info", Wire.Json(new { }), startup.Token);
                         if (broker.InstanceId != _brokerInstance || !broker.SupportsSessionClose) throw new BridgeException("broker_instance_changed", "Broker changed during authenticated preflight");

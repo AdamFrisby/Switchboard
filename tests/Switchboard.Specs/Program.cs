@@ -199,6 +199,50 @@ await WorkerAdmissionCases.RunAsync(Check, root);
 await CallbackTransportCases.RunAsync(Check, root);
 await SessionRetirementCases.RunAsync(Check, root);
 DeadlineCases.Run(Check, root);
+TargetedCases.Run(Check, root);
+{
+    var time = new FakeClock(DateTimeOffset.UtcNow);
+    var path = Path.Combine(root,"renewal.db");
+    var renewalStore = new QueueStore(path,time);
+    foreach (var name in new[]{"left","right"})
+        renewalStore.RegisterPersistent(new(name,"test","fixture","synthetic",QueueStore.HashToken("fixture-"+name),long.MaxValue));
+    renewalStore.SetRoute("left","right",true);
+    var url = "https://callbacks.example.com/renew";
+    var firstId = renewalStore.SaveVerifiedSubscription("right",url,secret,time.GetUtcNow().AddDays(1).ToUnixTimeSeconds(),protector);
+    time.Advance(TimeSpan.FromHours(23));
+    Check(firstId == renewalStore.SaveVerifiedSubscription("right",url,secret,time.GetUtcNow().AddDays(1).ToUnixTimeSeconds(),protector),"renewal preserves subscription identity");
+    time.Advance(TimeSpan.FromHours(2));
+    renewalStore = new QueueStore(path,time);
+    var notice = renewalStore.Send("left",new("right","fresh","fixture"));
+    Check(renewalStore.ClaimEvent(protector)?.MessageId == notice.MessageId,"renewal delivers beyond original deadline after restart");
+    time.Advance(TimeSpan.FromDays(7));
+    Check(renewalStore.DescribeSession("left").Recipients.Single().Id=="right","operator persistence survives downtime");
+    renewalStore.Revoke("right");
+    Check(renewalStore.DescribeSession("left").Recipients.Count==0,"revocation hides persistent recipient");
+}
+{
+    var file = Path.Combine(root,"names.db");
+    var names = new QueueStore(file);
+    foreach (var id in new[]{"one","two","three"})
+        names.RegisterSession(new(id,"test","sample","test",QueueStore.HashToken(id),DateTimeOffset.UtcNow.ToUnixTimeSeconds()+3600));
+    names.SetFriendlyName("one","Project X");
+    names.SetFriendlyName("two","Project X");
+    names.SetRoute("one","two",true);
+    Check(new QueueStore(file).DescribeSession("one").FriendlyNames.Count==2 && names.DescribeSession("three").FriendlyNames.Count==0,"Names persist and respect visibility even when equal");
+    names.SetRoute("one","two",false);
+    Check(names.DescribeSession("one").FriendlyNames.Count==1,"Route removal hides peer name");
+    foreach (var badName in new[]{"a\nb","a\u202eb",new string('x',65)})
+    {
+        try { names.SetFriendlyName("one",badName); throw new Exception("Invalid name accepted"); }
+        catch (SwitchboardException e) when (e.Code=="invalid_argument") {}
+    }
+    names.SetFriendlyName("one","");
+    Check(names.DescribeSession("one").FriendlyNames.Count==0,"Empty name clears");
+    names.Revoke("one");
+    try { names.SetFriendlyName("one","bad"); throw new Exception("Revoked"); }
+    catch (SwitchboardException e) when (e.Code=="unauthorized") {}
+}
+await AttachmentCases.Run(Check, root);
 
 // In-memory HTTP handlers exercise the real request/challenge/signature code without external callbacks.
 SafeWebhookTransport HttpTransport(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handle) =>
@@ -291,7 +335,7 @@ await using (var sdkTransport = new HttpClientTransport(new()
     using var sdkTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
     await using var sdk = await McpClient.CreateAsync(sdkTransport, cancellationToken: sdkTimeout.Token);
     var catalog = await sdk.ListToolsAsync(cancellationToken: sdkTimeout.Token);
-    Check(catalog.Count == 9 && catalog.Any(t => t.Name == "switchboard_session_info") && catalog.Any(t => t.Name == "switchboard_decide_connection"), "official C# SDK discovers messaging and explicitly scoped manager tools");
+    Check(catalog.Count == 11 && catalog.Any(t => t.Name == "switchboard_read_message") && catalog.Any(t => t.Name == "switchboard_session_info") && catalog.Any(t => t.Name == "switchboard_decide_connection"), "official C# SDK discovers messaging and explicitly scoped manager tools");
     var sdkReply = await sdk.CallToolAsync("switchboard_session_info", new Dictionary<string, object?>(), cancellationToken: sdkTimeout.Token);
     using var identity = JsonDocument.Parse(sdkReply.Content.OfType<TextContentBlock>().Single().Text);
     Check(sdkReply.IsError != true && identity.RootElement.GetProperty("session").GetProperty("id").GetString() == "http-a", "official C# SDK round-trip preserves authenticated session binding");
@@ -317,7 +361,7 @@ using (var unauthorized = await client.PostAsJsonAsync("/mcp", new { jsonrpc = "
 var discovered = await Rpc(Token("http-a"), "server/discover", v2: true); Check(discovered.GetProperty("result").GetProperty("capabilities").TryGetProperty("events", out _), "MCP2 discovery advertises event support");
 var initialized = await Rpc(Token("http-a"), "initialize", new { protocolVersion = "2025-11-25", capabilities = new { }, clientInfo = new { name = "synthetic-spec", version = "1" } });
 Check(initialized.TryGetProperty("result", out _), "official MCP SDK legacy initialization");
-var toolList = await Rpc(Token("http-a"), "tools/list", new { }); Check(toolList.GetProperty("result").GetProperty("tools").GetArrayLength() == 9, "MCP exposes five messaging and four scoped management tools without raw operator tools");
+var toolList = await Rpc(Token("http-a"), "tools/list", new { }); Check(toolList.GetProperty("result").GetProperty("tools").GetArrayLength() == 11, "MCP exposes seven worker and four scoped management tools without raw operator tools");
 var forgedManager = await Rpc(Token("http-a"), "tools/call", new { name = "switchboard_approval_requests", arguments = new { scope_id = "invented-owner-scope" } });
 using (var refused = JsonDocument.Parse(forgedManager.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!))
     Check(forgedManager.GetProperty("result").GetProperty("isError").GetBoolean() && refused.RootElement.GetProperty("code").GetString() == "management_denied", "actual MCP caller cannot invent management authority");
@@ -351,6 +395,10 @@ Check(!toolSend.GetProperty("result").TryGetProperty("isError", out var toolErro
 var sessionInfoResponse = await Rpc(Token("http-a"), "tools/call", new { name = "switchboard_session_info", arguments = new { } });
 using (var info = JsonDocument.Parse(sessionInfoResponse.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!))
     Check(info.RootElement.GetProperty("session").GetProperty("id").GetString() == "http-a" && info.RootElement.GetProperty("recipients").GetArrayLength() == 1, "session info discovers own identity and only explicitly allowed recipients");
+await Rpc(Token("http-b"), "tools/call", new { name = "switchboard_set_friendly_name", arguments = new { name = "Build — Linux" } });
+var named = await Rpc(Token("http-a"), "tools/call", new { name = "switchboard_session_info", arguments = new { } });
+using (var data = JsonDocument.Parse(named.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!))
+    Check(data.RootElement.GetProperty("friendlyNames").GetProperty("http-b").GetString()=="Build — Linux","Friendly name belongs to authenticated peer");
 var concurrentAllowed = Enumerable.Range(0, 8).Select(i => Rpc(Token("http-a"), "tools/call", new { name = "switchboard_send", arguments = new { recipient = "http-b", dedupe_key = "parallel-http-" + i, body = "allowed" } }));
 var concurrentDenied = Enumerable.Range(0, 8).Select(i => Rpc(Token("http-b"), "tools/call", new { name = "switchboard_send", arguments = new { recipient = "http-a", dedupe_key = "parallel-http-" + i, body = "denied" } }));
 var simultaneous = await Task.WhenAll(concurrentAllowed.Concat(concurrentDenied));
@@ -373,7 +421,7 @@ Check(subscribed.TryGetProperty("result", out _) && fake.Verifications == 1, "MC
 var stopped = await Rpc(Token("http-b"), "events/unsubscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/x" } });
 Check(stopped.TryGetProperty("result", out _), "MCP Events unsubscribe succeeds without signing secret");
 var v2List = await Rpc(Token("http-a"), "tools/list", new { }, v2: true);
-Check(v2List.GetProperty("result").GetProperty("tools").GetArrayLength() == 9, "MCP2 per-request metadata includes the same scoped manager catalog");
+Check(v2List.GetProperty("result").GetProperty("tools").GetArrayLength() == 11, "MCP2 per-request metadata includes the same scoped manager catalog");
 var v2Subscription = await Rpc(Token("http-b"), "events/subscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/v2", secret } }, v2: true);
 Check(v2Subscription.TryGetProperty("result", out _), "MCP2 event custom handler accepts per-request metadata");
 var headerMismatch = await Rpc(Token("http-b"), "events/subscribe", new { name = EventsEndpoint.EventName, arguments = new { session_id = "http-b" }, delivery = new { mode = "webhook", url = "https://callbacks.example.com/v2", secret } }, v2: true, mismatch: true);

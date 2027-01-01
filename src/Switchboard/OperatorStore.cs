@@ -155,7 +155,10 @@ public sealed partial class QueueStore
 }
 
 public sealed record RecipientView(string Id, string Harness, string Project);
-public sealed record SessionInfo(SessionView Session, IReadOnlyList<RecipientView> Recipients);
+public sealed record SessionInfo(SessionView Session, IReadOnlyList<RecipientView> Recipients)
+{
+    public Dictionary<string,string> FriendlyNames { get; init; } = new(StringComparer.Ordinal);
+}
 public sealed partial class QueueStore
 {
     public SessionInfo DescribeSession(string session)
@@ -172,6 +175,37 @@ public sealed partial class QueueStore
         var recipients = new List<RecipientView>();
         using (var command = Command(db, tx, "SELECT s.id,s.harness,s.project FROM routes r JOIN sessions s ON s.id=r.recipient WHERE r.sender=$id AND s.revoked=0 AND s.closed=0 AND s.expires_at>$now ORDER BY s.id", ("$id", session), ("$now", Now)))
         using (var reader = command.ExecuteReader()) while (reader.Read()) recipients.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2)));
-        tx.Commit(); return new(current, recipients);
+        var info = new SessionInfo(current, recipients);
+        using (var cmd = Command(db, tx, """
+            SELECT n.session_id,n.name FROM friendly_names n JOIN sessions s ON s.id=n.session_id
+            WHERE s.revoked=0 AND s.closed=0 AND s.expires_at>$now
+            AND (s.id=$id OR s.id IN (SELECT recipient FROM routes WHERE sender=$id))
+            """, ("$id", session), ("$now", Now)))
+        using (var reader = cmd.ExecuteReader())
+            while (reader.Read()) info.FriendlyNames.Add(reader.GetString(0), reader.GetString(1));
+        tx.Commit(); return info;
+    }
+
+    public object SetFriendlyName(string session, string name)
+    {
+        if (name is null || name.Length > 256 || name.Any(char.IsControl))
+            throw new SwitchboardException("invalid_argument", "Invalid display name");
+        var value = name.Normalize().Trim();
+        if ((name.Length != 0 && value.Length == 0) || value.EnumerateRunes().Count() > 64 ||
+            value.EnumerateRunes().Any(r => !(System.Text.Rune.IsLetterOrDigit(r) ||
+                System.Text.Rune.GetUnicodeCategory(r) is System.Globalization.UnicodeCategory.NonSpacingMark
+                    or System.Globalization.UnicodeCategory.SpacingCombiningMark or System.Globalization.UnicodeCategory.OtherSymbol ||
+                " ._-/:()+#&'–—".Contains(r.ToString(), StringComparison.Ordinal))))
+            throw new SwitchboardException("invalid_argument", "Use up to 64 visible characters or an empty string to clear");
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
+        Active(db, tx, session);
+        var old = Scalar<string>(db, tx, "SELECT name FROM friendly_names WHERE session_id=$id", ("$id", session));
+        if ((old ?? "") != value)
+        {
+            if (value.Length == 0) Run(db, tx, "DELETE FROM friendly_names WHERE session_id=$id", ("$id", session));
+            else Run(db, tx, "INSERT INTO friendly_names VALUES($id,$name) ON CONFLICT(session_id) DO UPDATE SET name=excluded.name", ("$id",session), ("$name",value));
+            Audit(db,tx,"session.display_name",session,value.Length == 0 ? "cleared" : "updated");
+        }
+        tx.Commit(); return new { session, friendlyName = value.Length == 0 ? null : value };
     }
 }

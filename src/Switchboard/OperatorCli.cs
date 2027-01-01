@@ -15,6 +15,9 @@ public static class OperatorCli
           switchboard admin DATABASE register --id SESSION --harness NAME --project PROJECT
               --workspace TRUSTED_REFERENCE (--token-env VARIABLE | --token-hash SHA256)
               [--ttl-minutes 60 | --expires-at ISO8601]
+          switchboard admin DATABASE register-persistent --id SESSION --harness NAME --project PROJECT
+              --workspace TRUSTED_REFERENCE (--token-env VARIABLE | --token-hash SHA256)
+          switchboard admin DATABASE local-inbox SESSION PRIVATE_DIRECTORY
           switchboard admin DATABASE sessions
           switchboard admin DATABASE routes
           switchboard admin DATABASE route SENDER RECIPIENT allow|deny
@@ -106,6 +109,9 @@ public static class OperatorCli
             else if (ApprovalCli.Handles(command)) result = ApprovalCli.Run(store, args[1..], readEnvironment);
             else switch (command)
             {
+                case "local-inbox" when args.Length==4:
+                    store.InstallLocalInbox(args[2],args[3],readEnvironment("SB_LOCAL_SIGNING_SECRET") ?? "");
+                    result=new { installed=true }; break;
                 case "init" when args.Length == 2:
                     result = new { initialized = true, database = Path.GetFullPath(database), status = store.Overview() }; break;
                 case "recovery-info" when args.Length == 2:
@@ -114,6 +120,12 @@ public static class OperatorCli
                     if (store.RegistryConfigured()) throw new SwitchboardException("already_initialized", "Registry already has sessions or a recovery fence; use explicit register/route/revoke commands");
                     var policy = JsonSerializer.Deserialize<OperatorPolicy>(File.ReadAllText(args[2]), Json) ?? throw new SwitchboardException("invalid_policy", "Empty policy");
                     result = new { applied = store.Bootstrap(policy), status = store.Overview() }; break;
+                case "register-persistent":
+                    var permanent = Options(args[2..], ["id", "harness", "project", "workspace", "token-env", "token-hash"]);
+                    var sid = Required(permanent, "id");
+                    store.RegisterPersistent(new(sid, Required(permanent,"harness"), Required(permanent,"project"),
+                        Required(permanent,"workspace"), ExistingCredentialHash(permanent, readEnvironment), QueueStore.OperatorPersistent));
+                    result = new { id = sid, persistent = true }; break;
                 case "register":
                     var options = Options(args[2..], ["id", "harness", "project", "workspace", "token-env", "token-hash", "ttl-minutes", "expires-at"]);
                     var hash = ExistingCredentialHash(options, readEnvironment);

@@ -67,7 +67,7 @@ static async Task Journey(string dotnet, CancellationToken cancellation)
     var a = await fixture.Connect(aIdentity); var b = await fixture.Connect(bIdentity);
     var c = await fixture.Connect(cIdentity); var successor = await fixture.Connect(successorIdentity);
     var expectedTools = new[] { "switchboard_ack", "switchboard_approval_requests", "switchboard_decide_connection", "switchboard_management_scopes",
-        "switchboard_message_status", "switchboard_read_inbox", "switchboard_revoke_connection", "switchboard_send", "switchboard_session_info" };
+        "switchboard_message_status", "switchboard_read_inbox", "switchboard_read_message", "switchboard_revoke_connection", "switchboard_send", "switchboard_session_info", "switchboard_set_friendly_name" };
     foreach (var (client, identity) in new[] { (a, aIdentity), (b, bIdentity), (c, cIdentity), (successor, successorIdentity) })
     {
         Check(client.Tools.SequenceEqual(expectedTools), "Official SDK discovery exposes messaging and scoped manager tools without raw operator grants");

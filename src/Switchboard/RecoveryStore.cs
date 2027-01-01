@@ -106,6 +106,8 @@ public sealed partial class QueueStore
                 using (var tx = db.BeginTransaction(deferred: false))
                 {
                     InitializeRecovery(db, tx);
+                    if (HasColumn(db,tx,"project_members","session_id"))
+                        Run(db,tx,"DELETE FROM project_edges; DELETE FROM project_members;");
                     InitializeCapacity(db, tx, at);
                     Run(db, tx, """
                         UPDATE sessions SET revoked=1;
@@ -193,6 +195,13 @@ public sealed partial class QueueStore
             [SnapshotTable] = "id format_version created_at",
             ["recovery_control"] = "id recovery_id source_sha256 restored_at"
         };
+        if (HasColumn(db,null,"friendly_names","session_id")) expected.Add("friendly_names","session_id name");
+        if (HasColumn(db,null,"project_members","session_id"))
+        {
+            expected.Add("project_members","project_group alias session_id role");
+            expected.Add("project_edges","project_group sender recipient");
+            expected.Add("project_sends","sender request_key fingerprint");
+        }
         if (hasCapacity)
         {
             expected.Add("capacity_control","id format_version revision enabled body");
