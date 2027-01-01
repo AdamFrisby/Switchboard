@@ -37,6 +37,8 @@ public sealed partial class QueueStore
               id TEXT PRIMARY KEY, harness TEXT NOT NULL, project TEXT NOT NULL, workspace TEXT NOT NULL,
               token_hash TEXT NOT NULL UNIQUE, expires_at INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0,
               closed INTEGER NOT NULL DEFAULT 0, successor_id TEXT REFERENCES sessions(id), closed_at INTEGER);
+            CREATE TABLE IF NOT EXISTS friendly_names(
+              session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, name TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS routes(
               sender TEXT NOT NULL REFERENCES sessions(id), recipient TEXT NOT NULL REFERENCES sessions(id),
               PRIMARY KEY(sender,recipient));
@@ -161,8 +163,9 @@ public sealed partial class QueueStore
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
         RegisterSessionCore(db, tx, binding); tx.Commit();
     }
-    private void RegisterSessionCore(SqliteConnection db, SqliteTransaction tx, SessionBinding binding)
+    private void RegisterSessionCore(SqliteConnection db, SqliteTransaction tx, SessionBinding binding, bool persistent = false)
     {
+        if (!persistent && binding?.ExpiresAt == OperatorPersistent) throw new SwitchboardException("invalid_binding", "Reserved local operator deadline");
         if (binding is null) throw new SwitchboardException("invalid_binding", "Missing session binding");
         ValidId(binding.Id, "session ID"); ValidId(binding.Harness, "harness"); ValidId(binding.Project, "project");
         if (string.IsNullOrWhiteSpace(binding.Workspace) || binding.Workspace.Length > 4096 || binding.Workspace.Any(char.IsControl))
@@ -268,11 +271,21 @@ public sealed partial class QueueStore
     }
     public SendReceipt Send(string sender, SendRequest request)
     {
-        ValidId(request.Recipient, "recipient"); ValidId(request.DedupeKey, "dedupe key");
+        ValidId(request.DedupeKey, "dedupe key");
+        using var db=Open(); using var tx=db.BeginTransaction(deferred:false);
+        var result=SendCore(db,tx,sender,request,false);
+        tx.Commit();
+        return result;
+    }
+    private SendReceipt SendCore(SqliteConnection db,SqliteTransaction tx,string sender,SendRequest request,bool grouped)
+    {
+        ValidId(request.Recipient, "recipient");
         if (string.IsNullOrEmpty(request.Body) || Encoding.UTF8.GetByteCount(request.Body) > _limits.MaxBodyBytes || request.TtlSeconds is < 1 or > 86400 || request.ExpiresAt is <= 0)
             throw new SwitchboardException("invalid_argument", "Body, TTL or absolute deadline exceeds bounds");
-        using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
         Route(db, tx, sender, request.Recipient);
+        if (!grouped && Scalar<long>(db,tx,"SELECT count(*) FROM sqlite_schema WHERE name='project_edges'")==1 &&
+            Scalar<long>(db,tx,"SELECT count(*) FROM project_edges WHERE sender=$s AND recipient=$r",("$s",sender),("$r",request.Recipient))!=0)
+            throw new SwitchboardException("route_denied","Use an explicit group recipient");
         var fingerprint = Hash(JsonSerializer.Serialize(request));
         using (var command = Command(db, tx, "SELECT id,conversation_id,fingerprint FROM messages WHERE sender=$s AND dedupe_key=$d", ("$s", sender), ("$d", request.DedupeKey)))
         using (var reader = command.ExecuteReader())
@@ -310,10 +323,21 @@ public sealed partial class QueueStore
             """, ("$id", id), ("$s", sender), ("$r", request.Recipient), ("$d", request.DedupeKey), ("$f", fingerprint), ("$b", request.Body),
             ("$c", conversation), ("$p", request.ParentMessageId), ("$hop", hop), ("$now", acceptedAt), ("$e", expiresAt), ("$authority", authorityRequest));
         EnqueueEvents(db, tx, id, request.Recipient, Now);
-        Audit(db, tx, "message.accepted", id, $"{sender}->{request.Recipient}; approval={authorityRequest ?? "owner-direct"}"); tx.Commit();
+        Audit(db, tx, "message.accepted", id, $"{sender}->{request.Recipient}; approval={authorityRequest ?? "owner-direct"}");
         return new(id, conversation, false);
     }
-    public IReadOnlyList<InboxMessage> ReadInbox(string recipient, int limit = 10)
+    public IReadOnlyList<InboxMessage> ReadInbox(string recipient, int limit = 10) =>
+        ClaimInbox(recipient, limit, null);
+
+    public IReadOnlyList<InboxMessage> ReadMessage(string recipient, string messageId)
+    {
+        if (messageId is not { Length: 36 } || !messageId.StartsWith("msg_", StringComparison.Ordinal)
+            || messageId.Skip(4).Any(c => !char.IsAsciiHexDigitLower(c)))
+            throw new SwitchboardException("invalid_argument", "Expected a canonical message ID");
+        return ClaimInbox(recipient, 1, messageId);
+    }
+
+    private IReadOnlyList<InboxMessage> ClaimInbox(string recipient, int limit, string? messageId)
     {
         if (limit is < 1 or > 50) throw new SwitchboardException("invalid_argument", "Limit must be 1..50");
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); Active(db, tx, recipient); Expire(db, tx);
@@ -322,9 +346,9 @@ public sealed partial class QueueStore
             SELECT m.id,m.sender,m.recipient,m.original_recipient,m.body,m.conversation_id,m.parent_id,m.hop,m.created_at,m.expires_at,m.delivery_attempts
             FROM messages m JOIN routes r ON r.sender=m.sender AND r.recipient=m.recipient
             JOIN sessions s ON s.id=m.sender AND s.revoked=0 AND ((s.closed=1 AND s.closed_at<s.expires_at) OR (s.closed=0 AND s.expires_at>$now))
-            WHERE m.recipient=$r AND (m.state='pending' OR (m.state='leased' AND m.lease_until<=$now))
+            WHERE m.recipient=$r AND ($target IS NULL OR m.id=$target) AND (m.state='pending' OR (m.state='leased' AND m.lease_until<=$now))
             AND m.attempts<$max ORDER BY m.created_at,m.id LIMIT $limit
-            """, ("$now", Now), ("$r", recipient), ("$max", _limits.MaxProcessingAttempts), ("$limit", limit)))
+            """, ("$now", Now), ("$r", recipient), ("$target", messageId), ("$max", _limits.MaxProcessingAttempts), ("$limit", limit)))
         using (var reader = cmd.ExecuteReader()) while (reader.Read())
             messages.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5),
                 reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetInt32(7), reader.GetInt64(8), reader.GetInt64(9), Guid.NewGuid().ToString("N"), reader.GetInt32(10) + 1));

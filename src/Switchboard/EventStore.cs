@@ -58,9 +58,29 @@ public sealed partial class QueueStore
         "sub_" + Hash(JsonSerializer.Serialize(new { owner, callbackUrl, name = "approval.request_available", scopeId }));
     public string SaveVerifiedSubscription(string owner, string url, string secret, long expiresAt, SecretProtector protector, string? scopeId = null)
     {
+        return SaveSubscription(owner,url,secret,expiresAt,protector,scopeId,false);
+    }
+    internal void InstallLocalInbox(string owner,string directory,string secret)
+    {
+        var local=new LocalEventsTransport(directory);
+        var urls=JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText(Path.Combine(directory,"destinations.json")))!;
+        SafeWebhookTransport.DecodeSecret(secret);
+        if (!urls.TryGetValue(owner, out var url)) throw new SwitchboardException("callback_denied","Unknown local identity");
+        local.Check(owner,EventsEndpoint.EventName,url);
+        local.VerifyAsync(SubscriptionId(owner,url),url,secret,CancellationToken.None).GetAwaiter().GetResult();
+        SaveSubscription(owner,url,secret,OperatorPersistent,local.Protector,null,true);
+    }
+    private string SaveSubscription(string owner,string url,string secret,long expiresAt,SecretProtector protector,string? scopeId,bool localOnly)
+    {
         var id = scopeId is null ? SubscriptionId(owner, url) : ApprovalSubscriptionId(owner, url, scopeId);
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); Active(db, tx, owner);
-        if (expiresAt <= Now || expiresAt > Now + 86400) throw new SwitchboardException("invalid_argument", "Subscription expiry out of bounds");
+        if (localOnly)
+        {
+            if (Scalar<long>(db,tx,"SELECT expires_at FROM sessions WHERE id=$s",("$s",owner))!=OperatorPersistent ||
+                Scalar<long>(db,tx,"SELECT count(*) FROM subscriptions WHERE owner=$s",("$s",owner))!=0)
+                throw new SwitchboardException("callback_denied","Requires a fresh trusted owner with no prior callback");
+        }
+        else if (expiresAt <= Now || expiresAt > Now + 86400) throw new SwitchboardException("invalid_argument", "Subscription expiry out of bounds");
         if (scopeId is not null && expiresAt > RequireManager(db, tx, owner, scopeId).ExpiresAt)
             throw new SwitchboardException("invalid_argument", "Subscription cannot outlive the delegated manager scope");
         var count = Scalar<long>(db, tx, "SELECT count(*) FROM subscriptions WHERE owner=$o AND active=1 AND expires_at>$now AND id<>$id", ("$o", owner), ("$now", Now), ("$id", id));

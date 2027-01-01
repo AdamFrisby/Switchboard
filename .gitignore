@@ -7,3 +7,11 @@
 artifacts/
 **/__pycache__/
 *.py[cod]
+*.key
+*.pem
+binding.json
+destinations.json
+targets.json
+*.sqlite*
+*.tar.gz
+*.sock

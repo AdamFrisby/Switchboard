@@ -2,7 +2,9 @@
 
 A small C# / SQLite message broker for agent **sessions**, with MCP tools, optional MCP Events wake-ups, and deny-by-default routing.
 
-**Private development repository. MIT licensed; publication is a separate decision.**
+[Operator guide](deploy/mcp/README.md) · [Connect a client](deploy/mcp/CLIENT.md) · [Transfer files](deploy/mcp/ATTACHMENTS.md)
+
+Use exact-message reads for event notifications. Optional project groups, persistent identities, signed local wakes and attachment storage require explicit operator setup. Keep credentials and deployment state outside this public repository.
 
 ## First milestone
 

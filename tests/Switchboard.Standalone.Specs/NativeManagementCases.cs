@@ -18,7 +18,7 @@ internal static class NativeManagementCases
         var actual = await broker.ManagementScopesAsync();
         NativeManagementPreflight.VerifyScopes(actual, scopes, session);
         check(true, "actual MCP management schemas and complete scope records match trusted local registration");
-        check((await ToolCatalog.DiscoverAsync(broker)).Names.Count == 5 && NativeManagementPreflight.ToolNames.All(name => !ToolCatalog.IsAllowed(name)),
+        check((await ToolCatalog.DiscoverAsync(broker)).Names.Count == 6 && ToolCatalog.IsAllowed("switchboard_set_friendly_name") && NativeManagementPreflight.ToolNames.All(name => !ToolCatalog.IsAllowed(name)),
             "ordinary and exact-thread catalogs never promote manager tools automatically");
         foreach (var name in NativeManagementPreflight.ToolNames)
             Denied(() => NativeManagementPreflight.VerifyCatalog(tools.Where(tool => tool.Name != name).ToArray()),

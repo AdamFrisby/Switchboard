@@ -44,14 +44,30 @@ namespace Switchboard
             });
             var mcp = builder.Services.AddMcpServer(o => { o.ServerInfo = new() { Name = "Switchboard", Version = "0.1.0" }; })
                 .WithHttpTransport(o => o.Stateless = true).WithTools<McpTools>().WithTools<ManagerTools>();
+            if (config["Switchboard:ProjectGroups"] == "true")
+            {
+                store.InitializeProjectGroups();
+                mcp.WithTools<ProjectGroupTools>();
+            }
             var eventsEnabled = bool.TryParse(config["Switchboard:EventsEnabled"], out var enabled) && enabled;
             if (eventsEnabled)
             {
-                var keyText = config["Switchboard:SecretEncryptionKey"] ?? throw new InvalidOperationException("Events require an operator-provided encryption key");
-                builder.Services.AddSingleton(new SecretProtector(Convert.FromBase64String(keyText)));
-                var hosts = (config["Switchboard:CallbackHosts"] ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                if (hosts.Count == 0) throw new InvalidOperationException("Events require an operator callback host allowlist");
-                builder.Services.AddSingleton<IWebhookTransport>(testTransport ?? new SafeWebhookTransport(hosts));
+                if (config["Switchboard:LocalEventsDirectory"] is string directory)
+                {
+                    if (testTransport is not null || !string.IsNullOrEmpty(config["Switchboard:CallbackHosts"]))
+                        throw new InvalidOperationException("Local delivery is exclusive");
+                    var local = new LocalEventsTransport(directory);
+                    builder.Services.AddSingleton(local.Protector);
+                    builder.Services.AddSingleton<IWebhookTransport>(local);
+                }
+                else
+                {
+                    var keyText = config["Switchboard:SecretEncryptionKey"] ?? throw new InvalidOperationException("Events require an operator-provided encryption key");
+                    builder.Services.AddSingleton(new SecretProtector(Convert.FromBase64String(keyText)));
+                    var hosts = (config["Switchboard:CallbackHosts"] ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    if (hosts.Count == 0) throw new InvalidOperationException("Events require an operator callback host allowlist");
+                    builder.Services.AddSingleton<IWebhookTransport>(testTransport ?? new SafeWebhookTransport(hosts));
+                }
                 builder.Services.AddSingleton<EventsEndpoint>();
                 // Preserve SDK discovery validation/metadata; add only the draft capability to its successful result.
                 mcp.WithMessageFilters(filters => filters.AddOutgoingFilter(next => async (context, ct) =>
@@ -91,6 +107,13 @@ namespace Switchboard
                 #pragma warning restore MCPEXP002
                 if (config["Switchboard:WorkerEnabled"] != "false") builder.Services.AddHostedService<EventWorker>();
             }
+            var scratch = config["Switchboard:AttachmentDirectory"];
+            if (scratch is not null)
+            {
+                builder.Services.AddSingleton(sp => new AttachmentStorage(scratch, store, sp.GetRequiredService<TimeProvider>()));
+                builder.Services.AddHostedService(sp => sp.GetRequiredService<AttachmentStorage>());
+                mcp.WithTools<AttachmentTools>();
+            }
             var app = builder.Build();
             // Public correlation nonce, not a credential or durable database identity. Native cleanup
             // must not mistake a replacement process's denial for the authenticated instance it used.
@@ -118,6 +141,12 @@ namespace Switchboard
                 await next();
             });
             app.UseRateLimiter();
+            if (scratch is not null)
+            {
+                var files = app.Services.GetRequiredService<AttachmentStorage>();
+                app.MapPut("/mcp/files/{digest}", files.Upload).RequireRateLimiting("session");
+                app.MapGet("/mcp/files/{id}", files.Download).RequireRateLimiting("session");
+            }
             app.MapMcp("/mcp").RequireRateLimiting("session");
             return app;
         }

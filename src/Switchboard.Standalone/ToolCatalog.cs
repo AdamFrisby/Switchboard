@@ -11,13 +11,13 @@ public sealed class ToolCatalog
         ["switchboard_read_inbox"] = ["limit"],
         ["switchboard_ack"] = ["message_id", "lease_receipt"],
         ["switchboard_message_status"] = ["message_id"],
-        ["switchboard_session_info"] = []
+        ["switchboard_session_info"] = [], ["switchboard_set_friendly_name"] = ["name"]
     };
     private static readonly Dictionary<string, string[]> RequiredFields = new(StringComparer.Ordinal)
     {
         ["switchboard_send"] = ["recipient", "dedupe_key", "body"],
         ["switchboard_read_inbox"] = [], ["switchboard_ack"] = ["message_id", "lease_receipt"],
-        ["switchboard_message_status"] = ["message_id"], ["switchboard_session_info"] = []
+        ["switchboard_message_status"] = ["message_id"], ["switchboard_session_info"] = [], ["switchboard_set_friendly_name"] = ["name"]
     };
     private readonly Dictionary<string, BrokerTool> _tools;
     private ToolCatalog(Dictionary<string, BrokerTool> tools) => _tools = tools;
@@ -41,7 +41,7 @@ public sealed class ToolCatalog
                     field.ValueKind != JsonValueKind.String || !properties.TryGetProperty(field.GetString()!, out _))))
                 throw new BridgeException("invalid_catalog", "Allowlisted broker tool has invalid required fields");
         }
-        foreach (var required in Allowed.Keys.Where(name => name != "switchboard_session_info"))
+        foreach (var required in Allowed.Keys.Where(name => name != "switchboard_session_info" && name != "switchboard_set_friendly_name"))
             if (!selected.ContainsKey(required)) throw new BridgeException("invalid_catalog", "Required messaging tool is missing: " + required);
         return new(selected);
     }

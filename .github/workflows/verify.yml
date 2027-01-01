@@ -1,0 +1,29 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - run: bash scripts/check.sh --journey
+      - run: python3 -IB deploy/mcp/smoke.py
+      - run: python3 -m unittest discover -s tests -p test_copilot_guard.py
+      - name: Verify local package without publishing
+        run: |
+          python3 -IB scripts/package-linux.py --output "$RUNNER_TEMP/bundle.tar.gz"
+          tar -xzf "$RUNNER_TEMP/bundle.tar.gz" -C "$RUNNER_TEMP"
+          python3 -IB scripts/check-linux-bundle.py --bundle "$RUNNER_TEMP/switchboard-linux-x64"

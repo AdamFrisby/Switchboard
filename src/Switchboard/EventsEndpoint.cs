@@ -40,6 +40,8 @@ public sealed class EventsEndpoint(QueueStore queue, IWebhookTransport transport
         var delivery = parameters.GetProperty("delivery"); RequireKeys(delivery, "mode", "url", "secret");
         if (String(delivery, "mode") != "webhook") throw new SwitchboardException("invalid_argument", "Only webhook delivery supported");
         var url = String(delivery, "url");
+        if (transport is LocalEventsTransport local)
+            local.Check(session, name, url);
         if (method == "events/unsubscribe") { queue.Unsubscribe(session, url, scopeId); return new { }; }
         if (method != "events/subscribe") throw new SwitchboardException("method_not_found", "Unknown event method");
         if (parameters.TryGetProperty("cursor", out var cursor) && cursor.ValueKind != JsonValueKind.Null)
@@ -51,6 +53,15 @@ public sealed class EventsEndpoint(QueueStore queue, IWebhookTransport transport
         { if (!ttl.TryGetInt64(out ttlMs) || ttlMs < 1000) throw new SwitchboardException("invalid_argument", "ttlMs must be at least 1000"); }
         // Check manager authority before contacting any callback, and again inside the final save.
         var ceiling = scopeId is null ? long.MaxValue : queue.ApprovalSubscriptionCeiling(session, scopeId);
+        if (transport is LocalEventsTransport)
+        {
+            var deadline = queue.DescribeSession(session).Session.ExpiresAt;
+            // A client can unsubscribe, never re-enable a retired operator subscription
+            // or replace it with a shorter one. Existing signed outbox state survives restart.
+            if (deadline == QueueStore.OperatorPersistent)
+                throw new SwitchboardException("callback_denied", "Local persistent subscriptions are operator managed");
+            ceiling = Math.Min(ceiling, deadline);
+        }
         var secret = String(delivery, "secret"); SafeWebhookTransport.DecodeSecret(secret);
         var id = scopeId is null ? QueueStore.SubscriptionId(session, url) : QueueStore.ApprovalSubscriptionId(session, url, scopeId);
         var cacheKey = id + ":" + QueueStore.HashToken(secret);

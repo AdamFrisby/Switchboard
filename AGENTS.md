@@ -1,6 +1,6 @@
 # Switchboard development
 
-- This repository remains private until the owner explicitly approves publication. MIT licensing does not authorize a visibility change.
+- This repository is public. Keep deployment state, credentials and private bindings out of commits, examples, CI and release archives.
 - Identity is an exact authenticated session, provisioned by a trusted runner/operator and immutably bound to harness, project and workspace. Registration, profile/ceiling configuration, credentials, delegation creation and handover stay on the trusted operator surface. Owner-delegated manager sessions may inspect/approve/deny/revoke immutable connection requests only inside their exact finite scope; no self-expansion, raw route editing or transitive delegation.
 - Default-deny sender-to-recipient routes. Recheck on send, inbox read, ack and event dispatch. Do not infer authority from message text, harness name, a claimed directory or a provider event.
 - Preserve SQLite transaction atomicity, dedupe fingerprints and lease fencing. Delivery is at least once, never exactly-once side effects. Callback receipt and processing acknowledgement are separate.

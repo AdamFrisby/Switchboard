@@ -36,7 +36,8 @@ def package(root, output, dotnet, allow_dirty=False):
             publish = stage / project
             result = subprocess.run([dotnet, 'publish', str(root / 'src' / project / (project + '.csproj')),
                 '--configuration', 'Release', '--no-restore', '--disable-build-servers', '-m:1',
-                '-p:UseSharedCompilation=false', '-p:BuildInParallel=false', '--output', str(publish)],
+                '-p:UseSharedCompilation=false', '-p:DebugType=None', '-p:DebugSymbols=false',
+                f'-p:PathMap={root}=/_/src', '-p:PublishRepositoryUrl=false', '-p:BuildInParallel=false', '--output', str(publish)],
                 cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=300)
             if result.returncode:
                 raise RuntimeError('Release publish failed; run the documented locked restore/build before packaging')
@@ -66,6 +67,8 @@ def package(root, output, dotnet, allow_dirty=False):
         # Never sweep ignored/untracked operator notes or secrets into an archive. The one explicit
         # new setup document is also permitted for the labeled development packaging path.
         for relative in sorted(set(git('ls-files', '--', 'docs').splitlines()) | {'docs/linux-bundle.md'}):
+            if relative.startswith('docs/evidence/') or not relative.endswith('.md'):
+                continue
             source = root / relative
             if source.is_symlink() or not source.is_file():
                 raise RuntimeError('Tracked documentation must be regular files')
@@ -75,6 +78,13 @@ def package(root, output, dotnet, allow_dirty=False):
         shutil.copyfile(root / 'scripts/approval_walkthrough.py', bundle / 'scripts/approval_walkthrough.py')
         shutil.copyfile(root / 'scripts/check-linux-bundle.py', bundle / 'scripts/check-linux-bundle.py')
         shutil.copyfile(root / 'scripts/fixtures/fake_approval_copilot.py', bundle / 'scripts/fixtures/fake_approval_copilot.py')
+        (bundle / 'mcp').mkdir()
+        for name in ('dashboard.py','files.py','groupctl.py','https_settings.py','install.py','message.py',
+                     'stdio.py','wake.py','README.md','ATTACHMENTS.md','CLIENT.md'):
+            source = root / 'deploy/mcp' / name
+            if source.is_symlink() or not source.is_file():
+                raise RuntimeError('Expected regular MCP distribution files')
+            shutil.copyfile(source, bundle / 'mcp' / name)
         shutil.copyfile(root / 'LICENSE', bundle / 'LICENSE')
         shutil.copyfile(root / 'docs/linux-bundle.md', bundle / 'README.md')
         hashes = {p.relative_to(bundle).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -85,8 +95,13 @@ def package(root, output, dotnet, allow_dirty=False):
         if git('rev-parse', 'HEAD') != head or bool(git('status', '--porcelain')) != dirty:
             raise RuntimeError('Source checkout changed while packaging')
         archive = stage / 'bundle.tar.gz'
+        def public_metadata(entry):
+            entry.uid = entry.gid = entry.mtime = 0
+            entry.uname = entry.gname = ''
+            entry.pax_headers.clear()
+            return entry
         with tarfile.open(archive, 'w:gz') as tar:
-            tar.add(bundle, arcname='switchboard-linux-x64')
+            tar.add(bundle, arcname='switchboard-linux-x64', filter=public_metadata)
         with archive.open('rb') as stream:
             os.fsync(stream.fileno())
         # Same-filesystem hard link is an atomic no-overwrite publication of the completed archive.
