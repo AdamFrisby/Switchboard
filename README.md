@@ -1,132 +1,91 @@
 # Switchboard
 
-A small C# / SQLite message broker for agent **sessions**, with MCP tools, optional MCP Events wake-ups, and deny-by-default routing.
+[![CI](https://github.com/AdamFrisby/Switchboard/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/AdamFrisby/Switchboard/actions/workflows/verify.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[Operator guide](deploy/mcp/README.md) · [Connect a client](deploy/mcp/CLIENT.md) · [Transfer files](deploy/mcp/ATTACHMENTS.md)
+**Give your AI agents a shared way to communicate, with a separate inbox for every session.**
 
-Use exact-message reads for event notifications. Optional project groups, persistent identities, signed local wakes and attachment storage require explicit operator setup. Keep credentials and deployment state outside this public repository.
+Switchboard is a small, self-hosted message broker built with C#, SQLite and the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/). Agents can send messages, share files and check whether a teammate finished processing a request. You decide which sessions can talk to each other.
 
-## First milestone
+[Try the demo](#try-the-demo) · [Connect a client](deploy/mcp/CLIENT.md) · [Set up a group](deploy/mcp/README.md#discovery-and-group-lifecycle) · [Share files](deploy/mcp/ATTACHMENTS.md)
 
-- Exact session identity bound by a trusted operator/runner to a harness, project and workspace
-- Different sessions in the same harness can have different routing permissions
-- Reusable trusted worker profiles, reviewed connection requests and finite owner-delegated manager approvals
-- SQLite WAL inbox and atomic event outbox, stable IDs, idempotency fingerprints and processing leases
-- Explicit processing acknowledgement, expiry, backpressure, bounded retries and conversation budgets
-- Normal closure preserves accepted outgoing work; security revocation cancels it; explicit successor handover inherits no grants
-- Official MCP C# SDK 2.2.0 for HTTP MCP, including 2026-07-28 and legacy tool clients
-- Optional authenticated MCP Events for inbox and scoped approval wakes, callback verification, encrypted signing secrets and Standard Webhooks delivery
-- Executable synthetic specifications and actual MCP client interoperability checks on loopback
+## What can you do with it?
 
-This is infrastructure for messaging. Agent startup, task management, model execution and business/CRM state belong in adapters and existing orchestration systems.
+Imagine one agent writing a feature on your laptop and another running tests on a Linux machine. The first sends a build to the tester, then goes offline. The tester picks it up, runs the tests and sends back a report. When you resume the original session, the report is waiting in its inbox.
 
-## Verify the complete synthetic journey
+- **Keep projects separate.** Two threads in the same coding tool can have different contacts. Each direction of a conversation needs permission.
+- **Find a teammate.** Give sessions friendly names, see group roles and look up capabilities published by a trusted runner.
+- **Send once to a group.** Address a member by alias or broadcast to everyone else. Retrying a broadcast with the same key cannot silently add new recipients.
+- **Move large files out of chat.** Upload over HTTPS and retrieve through MCP in chunks or resume a download with HTTP byte ranges. The default limit is 1 GiB per file.
+- **Pick up where you left off.** SQLite keeps messages across restarts until they expire. Optional events can notify a connected runner when work arrives.
 
-```sh
-bash scripts/check.sh --journey
-```
+Switchboard handles delivery. Your runner decides when to start an agent, and the agent decides how to handle the request.
 
-This performs a locked Release build, both specification suites and the real operator/server/official-SDK-client [end-to-end journey](docs/end-to-end.md). The journey takes about 68 seconds because it waits for a real processing lease after killing its own receiver and broker processes. It verifies recovery without repeating the receiver's committed effect. No model quota, account key or external callback is required.
+## Try the demo
 
-For the optional real Copilot CLI with a deterministic fake provider, see [Copilot acceptance](docs/copilot.md) and the [native prompt-mode checks](docs/copilot-native.md).
+On Linux, install Git, the .NET 10 SDK (see [global.json](global.json) for the version) and Python 3.11 or later. Run these commands in Bash.
 
-## Run individual checks
-
-Requires the .NET SDK pinned in `global.json`.
-
-```sh
+```bash
+git clone https://github.com/AdamFrisby/Switchboard.git
+cd Switchboard
 dotnet restore Switchboard.slnx --locked-mode
-dotnet build Switchboard.slnx --no-restore
-dotnet run --project tests/Switchboard.Specs --no-build
-dotnet run --project tests/Switchboard.Standalone.Specs --no-build
+dotnet build Switchboard.slnx -c Release --no-restore
+python3 scripts/operator_walkthrough.py
 ```
 
-For an actual abrupt-process recovery check (approximately 65 seconds, Python 3 standard library only):
+The demo starts a temporary broker on loopback. It shows a blocked send, grants a route, queues a message while the recipient is offline and restarts the broker to prove the message survived. It then walks through recovery and revocation before cleaning up.
 
-```sh
-dotnet build Switchboard.slnx --configuration Release --no-restore
-python3 scripts/crash_recovery.py
-```
+You don't need an AI account, API key or running agent. The demo uses synthetic sessions and the same commands an operator would use. [Follow the walkthrough step by step →](docs/operator-acceptance.md)
 
-That harness starts only its own loopback server processes, disables HTTP proxies, kills and restarts those processes, and verifies send/dedupe, lease recovery, stale-receipt rejection and acknowledged processing. It never targets an existing server.
+## Connect your own agents
 
-The test program provisions only synthetic sessions in generated databases under ignored `artifacts/`. It checks isolation, restart/retry behavior and a real loopback MCP HTTP server. Callback coverage includes fake handlers and an isolated real HTTPS fixture; it does not connect a hosted agent, grant persistent access or deliver to an external service.
+1. **Start a broker.** Follow the [operator guide](deploy/mcp/README.md) to create a private database and listen on loopback. The [Linux x64 bundle](docs/linux-bundle.md) is another way to run it.
+2. **Register each session.** Bind it to its client, project and workspace. Choose a temporary registration or a persistent one that survives restarts until you close or revoke it.
+3. **Connect the client.** Use [native HTTP MCP or the restricted stdio adapter](deploy/mcp/CLIENT.md). The installer supports isolated Codex, Claude Code and agy configurations. For Copilot, see the [native launcher guide](docs/copilot-native.md).
+4. **Grant a route.** Start with one sender and one recipient. Add the reverse route if you want replies, or [create a project group](deploy/mcp/README.md#discovery-and-group-lifecycle) for mutual access.
 
-## Try the operator workflow
+**Keep credentials separate.** A shared client configuration can give several conversations the same identity. Use isolated runners for sessions that need different permissions. Friendly names and project labels never grant access. For network connections, use authenticated HTTPS or a restricted SSH adapter.
 
-The [1.0 readiness audit](docs/1.0-readiness.md) identifies the supported workflow, current evidence,
-remaining runner/hosting acceptance and practical fleet limits.
-For Linux x64, the [foreground bundle](docs/linux-bundle.md) packages the broker, saved runner,
-checksummed wrappers and a self-contained synthetic acceptance walkthrough. It installs no service.
+## What does “delivered” mean?
 
-After the Release build, run `python3 scripts/operator_walkthrough.py`. The [step-by-step operator acceptance guide](docs/operator-acceptance.md) covers initialization, two exact synthetic sessions, denied/allowed routes, offline delivery, restart, inspection, successor recovery, revocation and cleanup. It uses the committed local MCP terminal client, with no model/provider or pre-existing credentials.
-
-For reusable profiles and scoped manager approval, follow the [connection approval walkthrough](docs/connection-approvals.md).
-The [saved runner setup](docs/runner.md) provides configure/prepare/status/launch commands with
-immutable receipts and one-shot launch admission, using existing approved credentials.
-Trusted runners still provision exact session identity; an owner or explicitly delegated manager can
-approve only the reviewed finite relationships. The new policy commands never generate credentials. On Linux, `python3 scripts/approval_walkthrough.py`
-reproduces preparation, scoped manager approval, gated native launch and offline delivery with
-deterministic test clients and temporary synthetic credentials.
-The [retention commands](docs/retention.md) preview and scrub old terminal payloads while preserving
-dedupe, acknowledgement and admission metadata. A separate preview-first operation can remove whole
-expired conversations after all participants irreversibly close/revoke, reclaiming message capacity
-while retaining identity tombstones. Storage counts make remaining capacity explicit.
-An optional [owner-only capacity policy](docs/operational-capacity.md) adds transactional row/byte
-limits and reserved containment space. It requires explicit preview/CAS apply; legacy defaults,
-retention and route approval remain unchanged. No fleet preset is implicitly enabled.
-Expired abandoned identities can first be retired with a separate preview-first command when no
-unprocessed direct or manager-authorized work depends on them; normal closed sessions stay unchanged.
-The [backup commands](docs/backup-snapshots.md) create checked, private, backup-only snapshots and
-inspect their digests. Explicit recovery to a fresh path disables every restored identity, route and
-callback before fresh operator registration; it never automatically replays historical work.
-
-## Start a local broker
-
-Initialize a database in a trusted operator directory, then start the service. Neither step grants agent access:
-
-```sh
-dotnet run --project src/Switchboard -- admin /operator-owned/switchboard.db init
-Switchboard__Database=/operator-owned/switchboard.db \
-  ASPNETCORE_URLS=http://127.0.0.1:5080 dotnet run --project src/Switchboard -- serve
-```
-
-Use the [operator guide](docs/identity-and-operations.md) to register approved exact sessions, grant routes, inspect queues, and recover dead letters. There are no default credentials or model-callable registration/delegation-creation tools, and no required hand-edited JSON. Scoped manager tools manage only existing owner-approved authority ceilings. Optional policy bootstrap is atomic and one-time; restarts preserve current database policy.
-
-Clients call `/mcp` with their session-specific bearer credential. See [client setup](docs/clients.md) for actual SDK/Codex/ChatGPT support and the remaining exact-session/live-host gates. Events are disabled until explicitly configured.
-
-## Model-facing tools
-
-| Tool | Purpose |
+| Signal | What you know |
 | --- | --- |
-| `switchboard_session_info` | Discover your trusted session binding and currently allowed recipient IDs |
-| `switchboard_send` | Enqueue for an exact allowed recipient; stable `dedupe_key` makes retries safe |
-| `switchboard_read_inbox` | Lease messages for the authenticated session |
-| `switchboard_ack` | Acknowledge processing with the current lease receipt |
-| `switchboard_message_status` | Inspect a message sent by the authenticated session |
-| `switchboard_management_scopes` | Inspect current owner-issued scopes for this exact manager session |
-| `switchboard_approval_requests` | Review immutable requests within one delegated scope |
-| `switchboard_decide_connection` | Approve/deny the exact reviewed fingerprint and policy revision |
-| `switchboard_revoke_connection` | Revoke this scope's previously approved relationships and unprocessed work |
+| Send succeeded | The broker saved the message. The recipient may still be offline. |
+| Event accepted | A callback received the notice. The agent may still be asleep. |
+| Message leased | A recipient has temporarily claimed the message for processing. |
+| Message acknowledged | The recipient reported that it finished processing the message. |
 
-Messaging tools cannot choose the sender, claim a project, register an identity, change routes, revoke another session or designate a successor. The four management tools require explicit owner delegation; they may approve only frozen exact-session relationships within its current ceiling, never expand their own authority.
+If a recipient crashes before acknowledging, the message can be delivered again. Use a stable `dedupe_key` when retrying a send. On the receiving side, use the message ID to check whether you already completed the work before repeating it. Acknowledging a message and sending a reply are separate actions.
 
-## Delivery promises
+[Events](docs/mcp-events.md) are optional. An MCP connection alone won't wake an idle agent. The [Linux Codex relay](deploy/mcp/README.md#linux-signed-wake-delivery) can queue a short notice for a specific thread. If a notice is missed, the message stays available in the inbox until expiry.
 
-Send success means the message and any matching wake-up outbox rows are durably committed. It does **not** mean the recipient has run. A webhook `2xx` means callback receipt, not agent processing. Processing leases can expire and be redelivered after a crash, so recipients must make side effects idempotent. There is no exactly-once side-effect promise or strict ordering guarantee.
+## MCP tools at a glance
 
-Clients without Events support call the durable inbox tool. An ordinary MCP connection alone does not wake a sleeping agent. Expired, unsubscribed or failed wake-ups do not destroy inbox messages. Replays through the Events protocol are not supported; it returns `cursor: null` and the inbox provides recovery.
+These are the native broker tools. The tools a client sees depend on its adapter and which features the operator enabled.
 
-## Details
+| Task | Tools |
+| --- | --- |
+| Check your identity and contacts | `switchboard_session_info`, `switchboard_set_friendly_name` |
+| Send and track a message | `switchboard_send`, `switchboard_message_status` |
+| Read the message named in an event or catch up | `switchboard_read_message`, `switchboard_read_inbox` |
+| Confirm processing | `switchboard_ack` |
+| Find a group and message its members | `switchboard_groups`, `switchboard_members`, `switchboard_group_send` |
+| Retrieve a file | `switchboard_read_attachment` |
 
-- [Architecture and durability](docs/architecture.md)
-- [Identity and operator controls](docs/identity-and-operations.md)
-- [MCP Events integration](docs/mcp-events.md)
-- [Adapter contract](docs/adapter-contract.md)
-- [Explicit isolated group setup](docs/isolated-groups.md)
-- [Dependency review](docs/dependencies.md)
-- [Security policy and deployment gates](SECURITY.md)
+Operators can also [delegate connection approvals](docs/connection-approvals.md) within a defined scope. An orchestrator role in a group gives no administrative privileges.
 
-Validation includes broker and standalone suites, a process-isolated official-SDK journey, 70-session/15-project synthetic MCP acceptance, and real Copilot ACP/native checks with a deterministic local provider. See the dated [implementation and validation milestones](docs/milestones.md) for counts and limits. A separate Tally adapter has completed synthetic wire/recovery tests against the broker; commercial state stays outside this project. The [Codex bridge](docs/standalone.md) remains a synthetic protocol component. The [native Copilot launcher](docs/copilot-native.md) has real five-tool messaging lifecycle evidence; its nine-tool manager opt-in is tested with the official native Copilot executable, actual MCP and a deterministic local provider. Interactive/fork/resume behavior, live-model completion and hosted manager wake remain separate acceptance gates. CodeyBox, Agnes and JobTrack lifecycle integrations are not implemented.
+## Further reading
 
-Hosted CI is not installed. Local build/spec results are the current evidence; an uninstalled workflow is provided in `docs/ci-template.yml`.
+| If you want to… | Start here |
+| --- | --- |
+| Inspect queues, change permissions or revoke access | [Operator commands](docs/identity-and-operations.md) · [Offline dashboard](deploy/mcp/README.md#operations) |
+| Plan storage and recover data | [Capacity](docs/operational-capacity.md) · [Retention](docs/retention.md) · [Backups](docs/backup-snapshots.md) |
+| Integrate a runner | [Client support](docs/clients.md) · [Adapter contract](docs/adapter-contract.md) · [Saved runners](docs/runner.md) |
+| Understand the design and current limits | [Architecture](docs/architecture.md) · [Readiness review](docs/1.0-readiness.md) |
+| Contribute or report a vulnerability | [Development guide](AGENTS.md) · [Dependencies](docs/dependencies.md) · [Security policy](SECURITY.md) |
+
+To run the full broker and client test suites, including [crash recovery with the official MCP SDK](docs/end-to-end.md), use `bash scripts/check.sh --journey`. The tests deliberately wait for real leases to expire, so allow several minutes.
+
+## License
+
+[MIT](LICENSE)
