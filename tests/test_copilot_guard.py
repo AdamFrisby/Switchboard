@@ -256,6 +256,7 @@ class AdmissionTests(unittest.TestCase):
             self.assertFalse(missing.exists())
             public = Path(directory, "public")
             public.mkdir(mode=0o755)
+            public.chmod(0o755)  # Keep the negative fixture public under a restrictive umask.
             with self.assertRaises(probe.Rejected):
                 probe.Admission(public)
             linked = Path(directory, "linked")

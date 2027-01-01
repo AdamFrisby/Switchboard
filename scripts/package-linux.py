@@ -36,7 +36,8 @@ def package(root, output, dotnet, allow_dirty=False):
             publish = stage / project
             result = subprocess.run([dotnet, 'publish', str(root / 'src' / project / (project + '.csproj')),
                 '--configuration', 'Release', '--no-restore', '--disable-build-servers', '-m:1',
-                '-p:UseSharedCompilation=false', '-p:BuildInParallel=false', '--output', str(publish)],
+                '-p:UseSharedCompilation=false', '-p:DebugType=None', '-p:DebugSymbols=false',
+                f'-p:PathMap={root}=/_/src', '-p:PublishRepositoryUrl=false', '-p:BuildInParallel=false', '--output', str(publish)],
                 cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=300)
             if result.returncode:
                 raise RuntimeError('Release publish failed; run the documented locked restore/build before packaging')
@@ -66,6 +67,8 @@ def package(root, output, dotnet, allow_dirty=False):
         # Never sweep ignored/untracked operator notes or secrets into an archive. The one explicit
         # new setup document is also permitted for the labeled development packaging path.
         for relative in sorted(set(git('ls-files', '--', 'docs').splitlines()) | {'docs/linux-bundle.md'}):
+            if relative.startswith('docs/evidence/') or not relative.endswith('.md'):
+                continue
             source = root / relative
             if source.is_symlink() or not source.is_file():
                 raise RuntimeError('Tracked documentation must be regular files')
