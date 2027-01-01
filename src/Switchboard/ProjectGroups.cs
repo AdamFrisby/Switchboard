@@ -102,12 +102,49 @@ public sealed class ProjectGroupTools(QueueStore store, IHttpContextAccessor htt
     [McpServerTool(Name="switchboard_groups",ReadOnly=true)]
     public CallToolResult Groups()=>Result(()=>store.MyGroups(Caller));
 
+    // A trusted runner may publish short-lived availability and public labels.
+    // The directory is never used to grant access or choose recipients.
+    private sealed record Profile(string? Machine, string[]? Capabilities, string? State, long Until);
+
+    private Dictionary<string, Profile> Profiles()
+    {
+        var path = services.GetRequiredService<IConfiguration>()["Switchboard:AgentDirectoryFile"];
+        if (string.IsNullOrEmpty(path) || !Path.IsPathFullyQualified(path)) return [];
+        try
+        {
+            using var file = File.OpenRead(path);
+            if (file.Length > 262144) return [];
+            var bytes = new byte[(int)file.Length];
+            file.ReadExactly(bytes);
+            return JsonSerializer.Deserialize<Dictionary<string, Profile>>(bytes, JsonSerializerOptions.Web) ?? [];
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return []; }
+    }
+
+    private static bool Label(string? value) => value is {Length: > 0 and <= 64} &&
+        value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
+
     [McpServerTool(Name="switchboard_members",ReadOnly=true)]
     public async Task<CallToolResult> Members(string group,CancellationToken ct)
     {
         var relay = services.GetService<IWebhookTransport>() as LocalEventsTransport;
         var connected = relay == null ? null : await relay.Connected(ct);
-        return Result(()=>store.ProjectMembers(Caller,group).Select(m=>new {m.Name,m.Session,m.Role,m.Harness,m.Project,m.FriendlyName,available=connected?.Contains(m.Session)}));
+        return Result(() =>
+        {
+            var members = store.ProjectMembers(Caller, group);
+            var profiles = Profiles();
+            var now = services.GetRequiredService<TimeProvider>().GetUtcNow().ToUnixTimeSeconds();
+            return members.Select(m =>
+            {
+                var profile = profiles.GetValueOrDefault(m.Session);
+                var machine = Label(profile?.Machine) ? profile?.Machine : null;
+                var capabilities = profile?.Capabilities?.Where(Label).Distinct().Take(32).ToArray() ?? [];
+                var state = profile is { State: "online" or "busy" or "offline" } &&
+                    profile.Until > now && profile.Until <= now + 300 ? profile.State : "unknown";
+                return new { m.Name, m.Session, m.Role, m.Harness, m.Project, m.FriendlyName,
+                    machine, capabilities, state, available = connected?.Contains(m.Session) };
+            });
+        });
     }
 
     [McpServerTool(Name="switchboard_group_send")]

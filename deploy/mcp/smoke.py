@@ -68,7 +68,7 @@ init = dict(
 def check_stdio(args):
     p = launch(args)
     assert "result" in rpc(p, "initialize", init, 1)
-    assert len(rpc(p, "tools/list", {}, 2)["result"]["tools"]) == (10 if files else 9)
+    assert len(rpc(p, "tools/list", {}, 2)["result"]["tools"]) == (11 if files else 10)
     if files:
         result = rpc(
             p,
@@ -89,6 +89,14 @@ def check_stdio(args):
         json.loads(call("session_info")["result"]["content"][0]["text"])["session"]
         == "a"
     )
+    assert "result" in call("set_friendly_name", dict(name="Fixture A"))
+    assert (
+        json.loads(call("session_info")["result"]["content"][0]["text"])[
+            "friendlyNames"
+        ]["a"]
+        == "Fixture A"
+    )
+    assert "result" in call("set_friendly_name", dict(name=""))
     assert "error" in call("read_message")
     assert "error" in call("send", dict(body="a", dedupeKey="x", op="ack"))
     assert "error" in call("management_scopes")
@@ -251,6 +259,7 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     fake.chmod(0o700)
     relay = launch([sys.executable, "-IB", root / "wake.py", eventdir, fake])
     settings.update(
+        Switchboard__AgentDirectoryFile=str(d / "directory.json"),
         Switchboard__ProjectGroups="true",
         Switchboard__EventsEnabled="true",
         Switchboard__LocalEventsDirectory=str(eventdir),
@@ -374,7 +383,25 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
             tokens["one"],
         )[1]
 
-    assert len(json.loads(group_call("members")["content"][0]["text"])) == 3
+    profiles = {
+        "one": dict(
+            machine="station",
+            capabilities=["review", "unsafe/path"],
+            state="busy",
+            until=int(time.time()) + 60,
+        ),
+        "two": dict(state="online", until=1),
+        "outsider": dict(machine="hidden"),
+    }
+    (d / "directory.json").write_text(json.dumps(profiles))
+    roster = json.loads(group_call("members")["content"][0]["text"])
+    assert len(roster) == 3 and "hidden" not in str(roster)
+    people = {m["session"]: m for m in roster}
+    assert people["one"]["machine"] == "station" and people["one"]["state"] == "busy"
+    assert (
+        people["one"]["capabilities"] == ["review"]
+        and people["two"]["state"] == "unknown"
+    )
 
     def broadcast():
         return group_call("group_send", to="*", dedupe_key="demo", body="synthetic")

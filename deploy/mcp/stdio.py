@@ -25,6 +25,12 @@ TOOLS = {
         {},
         [],
     ),
+    "set_friendly_name": (
+        "label",
+        "Set your own display label. Empty clears it. Labels do not grant access.",
+        {"name": {"type": "string", "maxLength": 64}},
+        ["name"],
+    ),
     "groups": ("groups", "List authorized project groups.", {}, []),
     "members": (
         "members",
@@ -210,7 +216,7 @@ def call(cmd, params):
                 raise ValueError
         elif (
             type(v) != str
-            or not v
+            or (not v and op != "label")
             or not re.fullmatch(schema.get("pattern", r"(?s).*"), v)
         ):
             raise ValueError

@@ -20,6 +20,7 @@ FIELDS = {
     "groups": set(),
     "members": {"group"},
     "info": set(),
+    "label": {"name"},
     "read": {"messageId"},
     "attachment": {"messageId", "offset", "length", "format"},
     "send": {"dedupeKey", "body", "ttlSeconds", "group", "to"},
@@ -264,6 +265,9 @@ def execute(q):
     if q["op"] in ("groups", "members") or "group" in q:
         return grouped(b, q)
     op = q["op"]
+    if op == "label":
+        require(type(q.get("name")) is str and len(q["name"]) <= 64)
+        return local_tool(b, "switchboard_set_friendly_name", {"name": q["name"]})
     if op == "attachment":
         return local_tool(
             b,
@@ -276,9 +280,12 @@ def execute(q):
             ),
         )
     if op == "info":
-        return {"session": session, "peer": peer, "expiresAt": b["expiresAt"]} | (
-            {"persistent": True} if b.get("persistent") else {}
-        )
+        return {
+            "session": session,
+            "peer": peer,
+            "expiresAt": b["expiresAt"],
+            "friendlyNames": info.get("friendlyNames", {}),
+        } | ({"persistent": True} if b.get("persistent") else {})
     if op == "send":
         require(peer is not None, "peer_pending")
         result = local_tool(

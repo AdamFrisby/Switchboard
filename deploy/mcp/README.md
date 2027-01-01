@@ -24,6 +24,14 @@ Use a dedicated random credential supplied by the operator. Clear it from the en
 
 Set your own label with switchboard_set_friendly_name. Empty clears it. Labels are visible to authorized peers and may collide. Use exact session IDs for authorization. Group members see aliases, project, harness, role and label. Availability comes from a local watch relay where available. A queue alone cannot establish whether a human or agent is online.
 
+Optionally set Switchboard__AgentDirectoryFile to an absolute operator-owned JSON file outside the checkout. Its keys are exact session IDs. A trusted runner can atomically replace this file when status changes. For example, the following record has already expired.
+
+```json
+{"worker":{"machine":"station-1","capabilities":["review","build"],"state":"busy","until":1}}
+```
+
+Use Unix seconds for until. Online, busy and offline states use lowercase values and a maximum five-minute horizon. Missing, stale or excessively distant deadlines yield unknown. Machine and capability labels allow ASCII letters, digits, periods, underscores and hyphens. Only publish non-sensitive labels. The file is read on member discovery, grants no permissions and does not cause inbox polling.
+
 For groups, explicitly enroll persistent sessions first. Use a private mode 0600 file with exact bindings, for example
 
 ```json
